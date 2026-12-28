@@ -1527,7 +1527,8 @@ Milestone 11, "levels of detail".
   - **Switched** (`+0name` / `+Aname`): the other face of a brush -- a
     light fixture switched off, a button pressed in, a health or suit
     charger with nothing left -- shown by what the thing is doing
-    (`BrushState::frame`, worked out each tick).
+    (`BrushState::frame`, worked out each tick). It is cooked at the size
+    of the first face: the surface has one set of coordinates for both.
   - **Sliding**: a `func_conveyor` carries whoever stands on it at its
     speed, runs the other way when used, and its `scroll` texture slides
     with it through the texture matrix. (The same texture on a plain wall

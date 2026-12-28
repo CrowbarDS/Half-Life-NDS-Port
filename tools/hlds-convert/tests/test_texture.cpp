@@ -565,6 +565,45 @@ namespace
               "Decay's signs are finer on a DSi alone, the tram's map Blue Shift's on a DS too");
     }
 
+    /// A charger's picture and the one it shows used up: one size, however
+    /// often a full view has them halved. (The wall has one set of
+    /// coordinates for both: of two sizes, the second would be stretched.)
+    void testFamilySizes()
+    {
+        BspFile bsp;
+        std::string error;
+        BoxRoom room;
+        room.externalTextureName = "unused";
+        check(bsp.parse(buildBoxRoom(room), error), "box room parses");
+        bsp.textures[0].width = bsp.textures[0].height = 128;
+        bsp.textures[1].name = "+0kit";
+        bsp.textures[1].width = 64;
+        bsp.textures[1].height = 96;
+        bsp.textures.push_back(bsp.textures[1]);
+        bsp.textures.back().name = "+akit";
+        const std::size_t used = bsp.textures.size() - 1;
+        BspTexInfo second = bsp.texInfos[bsp.faces[5].texInfo];
+        second.miptex = 1;
+        bsp.texInfos.push_back(second);
+        bsp.faces[5].texInfo = static_cast<std::int16_t>(bsp.texInfos.size() - 1);
+
+        StreamOptions stream;
+        stream.enabled = true;
+        stream.families = true;
+        const TextureNeeds needs = textureNeeds(bsp, {}, {});
+        int halved = 0;
+        bool same = true;
+        for (int budget = 48000; budget >= 20000; budget -= 1000)
+        {
+            const TexturePlan plan =
+                planTextures(bsp, needs, budget, kPaletteColourBudget, kAlphaTexelBudget, stream);
+            same = same && plan.streamed[1] && plan.streamed[used] && plan.sizes[1].width == plan.sizes[used].width &&
+                   plan.sizes[1].height == plan.sizes[used].height;
+            halved += plan.sizes[1].width * plan.sizes[1].height < 64 * 128;
+        }
+        check(halved > 0 && same, "a texture's two faces are halved together");
+    }
+
     /// A texture that is all holes is left out of the plan, and with it the
     /// faces that wear it; the retail maps' "{blue" is one.
     void testHiddenTextures()
@@ -972,6 +1011,7 @@ int main()
     testSoftResample();
     testPackAndNames();
     testBudget();
+    testFamilySizes();
     testHiddenTextures();
     testSkyPictures();
     testEncoder();

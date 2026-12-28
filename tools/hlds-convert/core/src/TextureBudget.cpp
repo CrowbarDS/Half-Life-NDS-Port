@@ -323,7 +323,6 @@ namespace hlds
         // one face.
         std::vector<char> streamed;
         std::vector<int> canon, otherOf;       // see below
-        std::vector<std::vector<int>> cycleOf; // by a cycle's first picture: its pictures
         if (stream.enabled)
         {
             streamed.assign(bsp.textures.size(), 0);
@@ -347,7 +346,6 @@ namespace hlds
             // first of a cycle that has another face has that cycle's first.
             canon.resize(bsp.textures.size());
             otherOf.assign(bsp.textures.size(), -1);
-            cycleOf.assign(bsp.textures.size(), std::vector<int>());
             for (std::size_t t = 0; t < bsp.textures.size(); ++t)
             {
                 canon[t] = static_cast<int>(t);
@@ -363,11 +361,6 @@ namespace hlds
                 else if (std::find(family.other.begin(), family.other.end(), static_cast<int>(t)) != family.other.end())
                     canon[t] = family.other[0];
                 (void)name;
-            }
-            for (std::size_t t = 0; t < bsp.textures.size(); ++t)
-            {
-                if (streamed[t])
-                    cycleOf[canon[t]].push_back(static_cast<int>(t));
             }
         }
         for (std::size_t t = 0; t < bsp.textures.size(); ++t)
@@ -552,13 +545,24 @@ namespace hlds
                     size.height /= 2;
                 else
                     size.width /= 2;
+                // (The pictures of a cycle are all one size, and so are those
+                // of its other face: a surface has one set of coordinates for
+                // them all, and a charger used up would show its picture
+                // stretched. So each is halved as often, too.)
                 shrunk[pick] = 1;
                 ++halvings[pick];
-                // (The pictures of a cycle are all one size.)
-                for (const int member : cycleOf[pick])
+                const TextureSize halved = size;
+                const TextureFamily family = textureFamily(bsp, pick);
+                for (const std::vector<int> *part : {&family.frames, &family.other})
                 {
-                    plan.sizes[member] = size;
-                    shrunk[member] = 1;
+                    for (const int member : *part)
+                    {
+                        if (member == pick)
+                            continue;
+                        plan.sizes[member] = halved;
+                        shrunk[member] = 1;
+                        ++halvings[member];
+                    }
                 }
             }
             // A DSi's finer ones: each of those twice as fine, on each side
