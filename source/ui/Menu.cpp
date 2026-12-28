@@ -4495,6 +4495,23 @@ namespace hlrt
     }
 #endif
 
+    /// Whether maps were never photographed, or cooked again since: their
+    /// pictures are taken first, once.
+    bool Menu::previewsWanted(bool solo)
+    {
+        if (previewsTaken_ || !global.hasFat)
+            return false;
+        for (const std::string &map : netGame.maps())
+        {
+            if (!mapPictureCurrent(map))
+            {
+                previewsSolo_ = solo;
+                return previewsTaken_ = true;
+            }
+        }
+        return false;
+    }
+
     HL_OVL_GATED void Menu::openHost(bool solo)
     {
         HL_MENU_FRONT();
@@ -5349,8 +5366,11 @@ namespace hlrt
             if (title_)
             {
 #if HLDS_WITH(DECAY)
-                if (!netGame.maps().empty())
-                    openHost(true);
+                if (netGame.maps().empty())
+                    break;
+                if (previewsWanted(true))
+                    return Action::TakePreviews;
+                openHost(true);
                 break;
 #endif
                 openNewGame();
@@ -5509,16 +5529,8 @@ namespace hlrt
 #ifndef HLDS_CHILD
             netGame.setOnline(item.id == kNetHostOnline);
 #endif
-            // (Maps never photographed: their pictures first, once.)
-            // (And those of a map cooked again since.)
-            bool missing = false;
-            for (const std::string &map : netGame.maps())
-                missing = missing || (!previewsTaken_ && global.hasFat && !mapPictureCurrent(map));
-            if (missing && !previewsTaken_)
-            {
-                previewsTaken_ = true;
+            if (previewsWanted(false))
                 return Action::TakePreviews;
-            }
             openHost();
             break;
         }

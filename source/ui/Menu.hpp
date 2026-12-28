@@ -39,8 +39,9 @@ namespace hlrt
             Command,
             Leave, ///< out of a game between consoles, to the title
             Quit,  ///< the title's QUIT: back to whatever started the game
-            /// HOST, with maps never photographed: their pictures taken
-            /// first (main.cpp), then openHost().
+            /// HOST, or a mission played by one, with maps never
+            /// photographed: their pictures taken first (main.cpp), then
+            /// openHost(previewsSolo()).
             TakePreviews,
             EndMatch,   ///< the host's: the match over, for everyone
             DemoContinue, ///< a demo come back to: from where it was left
@@ -62,6 +63,7 @@ namespace hlrt
         /// HOST: the host's game opened and its page shown (or, if the radio
         /// would not start, why, on MULTIPLAYER).
         void openHost(bool solo = false); ///< (`solo`: a mission played by one, with no radio)
+        bool previewsSolo() const { return previewsSolo_; }
         void openHostBody(bool solo); ///< (its work, in the front end's overlay: Menu.cpp)
         /// The same, as the game's title: CONTINUE, LOAD GAME, NEW GAME,
         /// OPTIONS, with no game behind it.
@@ -375,6 +377,8 @@ namespace hlrt
         Page sheetFrom_ = Page::Main;
         /// HOST has had the maps' pictures taken (or stopped) this time on.
         bool previewsTaken_ = false;
+        bool previewsSolo_ = false; ///< ... asked for by the missions played by one
+        bool previewsWanted(bool solo);
         void ask(Action action, const char *question);
         void openNewGame();
         Page page_ = Page::Main;

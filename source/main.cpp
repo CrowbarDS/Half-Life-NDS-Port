@@ -1845,7 +1845,10 @@ namespace
         {
             char step[64];
             std::snprintf(step, sizeof(step), "Taking %s", todo[n].c_str());
-            hlrt::bottomScreen.showProgress("MAP PICTURES", step, "Taken once, for the lobby's map cards", n, total);
+            hlrt::bottomScreen.showProgress("MAP PICTURES", step,
+                                            HLDS_WITH(DECAY) ? "Taken once, for the missions' cards"
+                                                             : "Taken once, for the lobby's map cards",
+                                            n, total);
             hlrt::game.resetProgress();
             leavingAbandoned = true;
             if (loadLevel(todo[n], nullptr, error) == LoadResult::Ok)
@@ -3507,7 +3510,7 @@ int main(int argc, char *argv[])
                 takeAllPreviews(hlrt::netGame.maps());
                 back();
                 hlrt::mapCard.hide();
-                hlrt::menu.openHost();
+                hlrt::menu.openHost(hlrt::menu.previewsSolo());
                 hlrt::screenFade.curtainUp();
             }
             else if (item == Menu::Action::NewGame)
