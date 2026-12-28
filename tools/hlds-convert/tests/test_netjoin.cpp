@@ -87,16 +87,16 @@ namespace
         hldata::detail::netSetWatch(match, 2, false);
         check(netWatching(match, 2), "all places taken: they cannot play");
         netAskWatch(match, true);
-        check(netWatching(match, 0) && netPlayerCount(match) == 1, "the host may watch too");
+        check(!netWatching(match, 0) && netPlayerCount(match) == 2, "the host always plays");
+        hldata::detail::netSetWatch(match, 1, true);
         hldata::detail::netSetWatch(match, 2, false);
-        check(!netWatching(match, 2) && netPlays(match, 2), "... which leaves a place to play");
-        netAskWatch(match, false);
-        check(netWatching(match, 0), "... and none for the host, until someone watches");
+        check(!netWatching(match, 2) && netPlays(match, 2), "someone goes to watch, which leaves a place to play");
+        hldata::detail::netSetWatch(match, 1, false);
+        check(netWatching(match, 1), "... and none for them, until someone else watches");
 
         // A seat changed keeps who watches.
         netSwapSeats(match, 2, 3);
-        check(!netWatching(match, 2) && !netWatching(match, 3) && netWatching(match, 0), "two who play, changed over");
-        hldata::detail::netSetWatch(match, 1, true);
+        check(!netWatching(match, 2) && !netWatching(match, 3) && netWatching(match, 1), "two who play, changed over");
         netSwapSeats(match, 1, 3);
         check(netWatching(match, 3) && !netWatching(match, 1), "one who watches, given another place, watches still");
 
@@ -306,32 +306,31 @@ namespace
         room.run(200);
         check(anna.match->steppedOut && host.match->deaths[1] == 1 && !host.other(1).active,
               "someone dead goes to watch: no second death, and they do not come back in");
-        // The host too, and the match goes on for Bob.
+        // The host would too: they play on, whatever is asked.
         netAskWatch(*host.match, true);
         room.run(60);
-        check(host.match->steppedOut && !bob.other(0).active && netPlayerCount(*host.match) == 1 && !host.match->over,
-              "the host watches as well: the match goes on");
+        check(!host.match->steppedOut && bob.other(0).active && netPlayerCount(*host.match) == 2 && !host.match->over,
+              "the host does not watch: they are still in the match");
+        // Nobody left to follow (as she has it): she flies, until there is.
         view.begin(at, 0);
-        view.step(*host.match, host.g().logic, NetWatchInput(), 33);
-        check(view.who == 2, "... and sees who is left");
-        bob.match->watching |= 1u << 2;
-        host.match->watching |= 1u << 2;
-        view.step(*host.match, host.g().logic, NetWatchInput(), 33);
-        check(view.who == -1 && view.shown() == NetWatchMode::Free, "nobody left to follow: he flies");
-        bob.match->watching &= static_cast<std::uint8_t>(~(1u << 2));
-        host.match->watching &= static_cast<std::uint8_t>(~(1u << 2));
-        view.step(*host.match, host.g().logic, NetWatchInput(), 33);
-        check(view.who == 2 && view.shown() == NetWatchMode::Behind, "... and follows again when somebody plays");
+        view.step(*anna.match, anna.g().logic, NetWatchInput(), 33);
+        check(view.who == 0 || view.who == 2, "she sees who plays");
+        anna.match->watching |= 1u << 2 | 1u;
+        view.step(*anna.match, anna.g().logic, NetWatchInput(), 33);
+        check(view.who == -1 && view.shown() == NetWatchMode::Free, "nobody left to follow: she flies");
+        anna.match->watching &= static_cast<std::uint8_t>(~(1u << 2 | 1u));
+        view.step(*anna.match, anna.g().logic, NetWatchInput(), 33);
+        check(view.who >= 0 && view.shown() == NetWatchMode::Behind, "... and follows again when somebody plays");
         // The end: only who plays is on the scores.
         netEndMatch(*host.match);
         room.run(60);
         check(host.match->over && anna.match->over && bob.match->over, "the match ends for everyone");
-        check(anna.match->steppedOut && host.match->steppedOut, "... who watched still out of the world");
+        check(anna.match->steppedOut && !host.match->steppedOut, "... who watched still out of the world");
         // The next one begins the same way.
         host.match->over = anna.match->over = bob.match->over = false;
         room.startAll();
         room.run(60);
-        check(host.match->steppedOut && anna.match->steppedOut && !bob.match->steppedOut && !bob.other(0).active &&
+        check(!host.match->steppedOut && anna.match->steppedOut && !bob.match->steppedOut && bob.other(0).active &&
                   !bob.other(1).active && host.other(2).active,
               "in the next match, who watched watches, and who played plays");
     }

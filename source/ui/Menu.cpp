@@ -560,8 +560,8 @@ namespace hlrt
                    (id == kSpray && (childConsole || settings.sprayWay == kSprayOff ||
                                      (settings.sprayWay == kSprayBar && !netGame.talkAllowed()))) ||
 #ifndef HLDS_CHILD
-                   // (One or the other, while the match is on.)
-                   (id == kSpectate && (HLDS_WITH(DECAY) || !netGame.playing() || netGame.watching() || netGame.match().over)) ||
+                   // (One or the other, while the match is on; the host plays.)
+                   (id == kSpectate && (HLDS_WITH(DECAY) || netGame.isHost() || !netGame.playing() || netGame.watching() || netGame.match().over)) ||
                    (id == kPlayAgain && (!netGame.playing() || !netGame.watching() || netGame.match().over)) ||
                    // (COMMAND: for who plays alone, Decay's missions too.)
                    (id == kCommand && netGame.playing() && !netGame.solo()) ||
@@ -1732,8 +1732,9 @@ namespace hlrt
                 rows[count++] = Row{Kind::Value, kNetTeam, lob::RowTeam};
             int most = match.rules.most;
 #ifndef HLDS_CHILD
-#if !HLDS_WITH(DECAY) // (nobody watches a mission)
-            rows[count++] = Row{Kind::Value, kNetWatch, host::RowWatch};
+#if !HLDS_WITH(DECAY) // (nobody watches a mission, and a match's host plays)
+            if (!netGame.isHost())
+                rows[count++] = Row{Kind::Value, kNetWatch, host::RowWatch};
 #endif
             // (Who watches has a row too, beside the places to play.)
             for (int p = 0; p < kNetPlayers; ++p)
@@ -2761,7 +2762,7 @@ namespace hlrt
             case kNetWatch:
                 if (hostDead(id) != nullptr)
                     return false;
-                // (The host has it at once; a client when the host has said so.)
+                // (Once the host has said so. The host has no such row.)
                 netGame.watch(!netGame.watching());
                 return true;
 #endif

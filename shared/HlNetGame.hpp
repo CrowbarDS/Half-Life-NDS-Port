@@ -1858,10 +1858,13 @@ namespace hldata
 
         /// The host: player `p` would watch, or play: done, unless as many
         /// play already as may -- and everyone told who watches, either way.
-        /// (Not once the match is over: its scores are taken.)
+        /// (Not once the match is over: its scores are taken. And never the
+        /// host's own: the others' match hangs on that console, whose player
+        /// is one of them.)
         inline void netSetWatch(NetMatch &match, int p, bool watch)
         {
-            if (watch != netWatching(match, p) && !match.over && (watch || netPlayerCount(match) < match.rules.most))
+            if (watch != netWatching(match, p) && !match.over &&
+                (watch ? p != match.me : netPlayerCount(match) < match.rules.most))
             {
                 match.watching = static_cast<std::uint8_t>(match.watching ^ 1u << p);
                 netPickTeam(match, p);
@@ -1930,7 +1933,7 @@ namespace hldata
                     // Counted as they came: the host and those it has let in,
                     // whom it knows by name. Who watches is not counted, back
                     // to their place either.)
-                    int here = netWatching(match, from) ? 1 : 2 - (netWatching(match, 0) ? 1 : 0);
+                    int here = netWatching(match, from) ? 1 : 2;
                     for (int p = 1; p < kNetPlayers; ++p)
                         here += p != from && match.names[p][0] != 0 && netPlays(match, p) ? 1 : 0;
                     if (here > match.rules.most)
@@ -2751,7 +2754,8 @@ namespace hldata
     }
 
     /// This console's player would watch, or play: the host says whether
-    /// they do (netWatching). Not while a match's scores are shown.
+    /// they do (netWatching). Not while a match's scores are shown. (The
+    /// host's own player never watches.)
     inline void netAskWatch(NetMatch &match, bool watch)
     {
         if (match.role == NetMatch::Role::Host)
