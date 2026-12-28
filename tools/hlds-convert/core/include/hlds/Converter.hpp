@@ -50,6 +50,10 @@ namespace hlds
         /// Which game gameDir is (HlGame.hpp). kGameCount: told by the
         /// folder's name (gameOfFolder).
         hldata::GameId game = hldata::kGameCount;
+        /// Whose maps (HlGame.hpp's kEdition*): told by gameDir if there is
+        /// one. With none (the card's archives made again), Half-Life's
+        /// folder on the card is by it (hldata::cardFolder).
+        std::uint8_t edition = hldata::kEditionPc;
         /// An expansion's: Half-Life's folder and its translation's, which
         /// the expansion falls back to for what it has not got of its own,
         /// as the game itself does. Empty baseDir: "valve" beside gameDir.
@@ -326,14 +330,16 @@ namespace hlds
 
         /// <card>/_nds/hl_nds/data -- the DS builds the same path
         /// (Global::rootDir). Half-Life's files are there; an expansion's in
-        /// a folder of its own under it (gameDataDir).
+        /// a folder of its own under it, and those of Half-Life's
+        /// PlayStation 2 version (gameDataDir).
         static std::filesystem::path dataDir(const std::filesystem::path &cardRoot);
         /// The data folder of `game` on the card: dataDir's, or under it.
-        static std::filesystem::path gameDataDir(const std::filesystem::path &cardRoot, hldata::GameId game);
+        static std::filesystem::path gameDataDir(const std::filesystem::path &cardRoot, hldata::GameId game,
+                                                 std::uint8_t edition = hldata::kEditionPc);
         /// The game this converter cooks (told by its folder when not said).
         hldata::GameId game() const { return options_.game; }
         /// This game's data folder on the card.
-        std::filesystem::path cardDir() const { return gameDataDir(options_.cardRoot, options_.game); }
+        std::filesystem::path cardDir() const { return gameDataDir(options_.cardRoot, options_.game, options_.edition); }
 
         /// What can be checked before any work is done: the folders exist, the
         /// game folder holds maps, the encoder can be found. Empty when all is

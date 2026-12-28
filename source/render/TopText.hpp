@@ -66,6 +66,8 @@ namespace hlrt
         /// The game's title (ui/title.hic), read now rather than when first
         /// shown (a console sent the game has it only while it starts up).
         void loadTitle();
+        /// ... and read again when next wanted: the other version's is.
+        void forgetTitle();
 
     private:
         static constexpr int kSlots = 2;

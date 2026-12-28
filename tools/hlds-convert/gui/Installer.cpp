@@ -1129,17 +1129,21 @@ private:
             std::vector<std::string> chosen;
             for (const QString &map : owner_->gameMaps_[g])
                 chosen.push_back(map.toLower().toStdString());
-            const std::vector<std::string> there = hlds::install::mapsOnCard(owner_->card_.toStdWString(), g);
+            // (Half-Life's PlayStation 2 version has a place of its own on
+            // the card, beside the PC's.)
+            const bool ps2 = hlds::isPs2Copy(owner_->gameFolders_[g].toStdWString());
+            const int place = hlds::install::placeOf(g, ps2);
+            const std::vector<std::string> there = hlds::install::mapsOnCard(owner_->card_.toStdWString(), place);
             const std::vector<std::string> after = hlds::install::mapsAfter(mode, chosen, there);
             const std::set<std::string> was(there.begin(), there.end());
             int stay = 0;
             for (const std::string &map : after)
                 stay += was.count(map) != 0 && std::find(chosen.begin(), chosen.end(), map) == chosen.end() ? 1 : 0;
             const int count = static_cast<int>(chosen.size());
-            // (The PC's maps and the PlayStation 2 version's are not kept side
-            // by side, and a game saved on one does not go on on the other.)
-            const int edition = there.empty() ? -1 : hlds::install::editionOnCard(owner_->card_.toStdWString(), g);
-            const bool ps2 = hlds::isPs2Copy(owner_->gameFolders_[g].toStdWString());
+            // (In one place the PC's maps and the PlayStation 2 version's are
+            // not kept side by side, and a game saved on one does not go on
+            // on the other: Decay's.)
+            const int edition = there.empty() ? -1 : hlds::install::editionOnCard(owner_->card_.toStdWString(), place);
             if (edition >= 0 && (edition == hldata::kEditionPs2) != ps2)
             {
                 const QString other = ps2 ? QStringLiteral("PC version") : QStringLiteral("PlayStation 2 version");
@@ -1152,6 +1156,13 @@ private:
                                                 "can't be loaded any more.</b></p>")
                                      .arg(other, gameTitle(g).toHtmlEscaped());
             }
+            // (Both Half-Lifes on one card: said, as it is new to whoever has
+            // one of them.)
+            if (g == hldata::kGameHalfLife && mode != CardMode::Remove &&
+                !hlds::install::mapsOnCard(owner_->card_.toStdWString(), hlds::install::placeOf(g, !ps2)).empty())
+                replacing += QStringLiteral("<p>The %1 of Half-Life on the card stays, with its saved games: the title "
+                                            "screen goes from one to the other.</p>")
+                                 .arg(ps2 ? QStringLiteral("PC version") : QStringLiteral("PlayStation 2 version"));
             QString line;
             if (mode == CardMode::Remove)
             {

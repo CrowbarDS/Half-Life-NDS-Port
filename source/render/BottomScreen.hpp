@@ -140,6 +140,8 @@ namespace hlrt
         /// The weapons' pictures, read now rather than when first drawn (a
         /// console sent the game has them only while it starts up).
         void loadIcons();
+        /// Read again when next wanted: the other version's are.
+        void forgetIcons() { iconsTried_ = false; }
 
     private:
         enum class VotePage

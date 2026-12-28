@@ -50,6 +50,7 @@
 #include "game/Player.hpp"
 #include "game/Think.hpp"
 #include "game/SaveGame.hpp"
+#include "game/Version.hpp"
 #include "render/BottomScreen.hpp"
 #include "render/Camera.hpp"
 #include "render/ClipLog.hpp"
@@ -3095,7 +3096,23 @@ int main(int argc, char *argv[])
     std::string startMap;
     std::vector<hldata::NetMapInfo> multiplayerMaps;
     std::string dataWhy;
+#if HLDS_WITH(HALFLIFE) && !defined(HLDS_CHILD)
+    hlrt::version::pickStart();
+    Global::DataStatus status = global.ReadManifest(startMap, &multiplayerMaps, &dataWhy, &global.dataVersion);
+    // (That one not readable is no reason not to play the other.)
+    if (status != Global::DataStatus::Ok && hlrt::version::both())
+    {
+        std::string ignored;
+        hlrt::version::other();
+        const Global::DataStatus second = global.ReadManifest(startMap, &multiplayerMaps, &ignored, &global.dataVersion);
+        if (second == Global::DataStatus::Ok)
+            status = second;
+        else
+            hlrt::version::other();
+    }
+#else
     const Global::DataStatus status = global.ReadManifest(startMap, &multiplayerMaps, &dataWhy, &global.dataVersion);
+#endif
     hlrt::netGame.setMaps(multiplayerMaps);
 
     achievements.load();
@@ -3466,6 +3483,24 @@ int main(int argc, char *argv[])
                 settings.save();
                 return false;
             }
+#if HLDS_WITH(HALFLIFE) && !defined(HLDS_CHILD)
+            else if (item == Menu::Action::OtherVersion)
+            {
+                // (The title's pictures let go of first: the other's in
+                // their place.)
+                leaving();
+                const char *why = "";
+                if (!hlrt::version::change(startMap, multiplayerMaps, why))
+                {
+                    hlrt::bottomScreen.showMessage("CANNOT CHANGE", why);
+                    for (int n = 0; n < 180; ++n)
+                        Global::waitVBlank();
+                }
+                titleMusic = true;
+                back();
+                hlrt::menu.openTitle();
+            }
+#endif
             else if (item == Menu::Action::Quit)
                 leaveGame();
 #ifndef HLDS_CHILD

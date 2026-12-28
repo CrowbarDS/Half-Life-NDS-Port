@@ -175,11 +175,25 @@ namespace hlds::install
         int same = 0;              ///< files already there
         std::filesystem::path card; ///< its root: how much room it has decides when what goes, goes
     };
-    /// A bit for each game (1 << GameId): those being installed.
-    inline constexpr unsigned kAllGames = (1u << hldata::kGameCount) - 1;
-    /// The game a file of a _nds/hl_nds/data is of, by its folder (an
-    /// expansion's cardDir; Half-Life's, the rest).
-    int gameOfDataFile(const std::string &relative);
+    /// Where a card keeps a game: a place for each (its GameId), and one more
+    /// for Half-Life's PlayStation 2 version, which a card may have beside
+    /// the PC's (HlGame.hpp's cardFolder). What says `place` below takes any.
+    inline constexpr int kPlacePs2 = hldata::kGameCount, kPlaces = kPlacePs2 + 1;
+    /// Game `game`'s place, the PlayStation 2 version's or not.
+    inline constexpr int placeOf(int game, bool ps2)
+    {
+        return ps2 && game == hldata::kGameHalfLife ? kPlacePs2 : game;
+    }
+    /// ... the game at a place.
+    inline constexpr int gameOfPlace(int place) { return place == kPlacePs2 ? static_cast<int>(hldata::kGameHalfLife) : place; }
+    /// ... its folder under _nds/hl_nds/data ("" for the PC's Half-Life).
+    std::string placeFolder(int place);
+
+    /// A bit for each place (1 << placeOf): those being installed.
+    inline constexpr unsigned kAllGames = (1u << kPlaces) - 1;
+    /// The place a file of a _nds/hl_nds/data is at, by its folder (the PC's
+    /// Half-Life's, those in none of the others').
+    int placeOfDataFile(const std::string &relative);
     /// From `data` (a finished _nds/hl_nds/data), to `card`'s, the ROMs (those
     /// there are) to its root, of the `games` being installed only: what
     /// another game has on the card is left as it is. A game's ROM (by its
@@ -191,8 +205,10 @@ namespace hlds::install
     CopyPlan planCopy(const std::filesystem::path &data, const std::vector<std::filesystem::path> &roms,
                       const std::filesystem::path &card, unsigned games = kAllGames);
 
-    /// Game `game`'s data (its manifest) in `data`, a _nds/hl_nds/data.
-    bool gameDataIn(const std::filesystem::path &data, int game);
+    /// The data at `place` (its manifest) in `data`, a _nds/hl_nds/data.
+    bool gameDataIn(const std::filesystem::path &data, int place);
+    /// ... of game `game`, any version of it: what its program can play.
+    bool gamePlayableIn(const std::filesystem::path &data, int game);
 
     /// What an install does with a game's maps already on the card.
     enum class CardMode
@@ -201,18 +217,19 @@ namespace hlds::install
         Add,     ///< the maps chosen are put on it; the others there stay
         Remove,  ///< the maps chosen are taken off it; nothing is converted
     };
-    /// Game `game`'s maps on the card whose root is `card`, by their
+    /// The maps at `place` on the card whose root is `card`, by their
     /// archives: lower-case, sorted.
-    std::vector<std::string> mapsOnCard(const std::filesystem::path &card, int game);
-    /// Whose maps of game `game` those are (HlGame.hpp's kEdition*: the PC's
+    std::vector<std::string> mapsOnCard(const std::filesystem::path &card, int place);
+    /// Whose maps those are (HlGame.hpp's kEdition*: the PC's
     /// or its PlayStation 2 version's), by their manifest; -1 without one.
-    int editionOnCard(const std::filesystem::path &card, int game);
+    int editionOnCard(const std::filesystem::path &card, int place);
     /// The maps of a game the card has after an install, `chosen` given
     /// and `onCard` there before: sorted, each once.
     std::vector<std::string> mapsAfter(CardMode mode, const std::vector<std::string> &chosen,
                                        const std::vector<std::string> &onCard);
     /// Game `game`'s icon in `data` (the converter's, shared/HlIcon.hpp),
-    /// into `out`; false if there is none whole.
+    /// into `out` -- the PC's before its PlayStation 2 version's; false if
+    /// there is none whole.
     bool iconIn(const std::filesystem::path &data, int game, std::vector<std::uint8_t> &out);
     /// Whether game `game`'s program goes on a card for `device`, its data
     /// there or not: each with its data; Opposing Force's never for a DS (a

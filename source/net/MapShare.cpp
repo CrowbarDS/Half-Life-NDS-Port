@@ -116,10 +116,19 @@ namespace hlrt
         }
 
         /// The game's folder on the card (Global::gameDir: an expansion's
-        /// maps are in its own), built once.
+        /// maps are in its own), built once -- and again if Half-Life was
+        /// changed for its other version (game/Version.hpp).
         TWL_BSS char dataDirRoom[96];
+#if HLDS_WITH(HALFLIFE)
+        TWL_BSS bool dataDirPs2;
+#endif
         HL_TWL_CODE const char *dataDir()
         {
+#if HLDS_WITH(HALFLIFE)
+            if (dataDirPs2 != global.ps2Folder)
+                dataDirRoom[0] = 0;
+            dataDirPs2 = global.ps2Folder;
+#endif
             if (dataDirRoom[0] == 0)
                 std::snprintf(dataDirRoom, sizeof(dataDirRoom), "%s", global.gameDir().c_str());
             return dataDirRoom;

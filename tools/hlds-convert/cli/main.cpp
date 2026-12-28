@@ -145,12 +145,13 @@ namespace
                      "      program shows the icon of the player's own game.ico (Decay's: the\n"
                      "      picture in its manual), which the conversion keeps on the card.\n"
                      "  hlds-convert pack -o <card root> [--stage <folder>] [--no-compress]\n"
-                     "                   [--game valve|bshift|gearbox|hunger|decay] [--palettes] [--palette-csv <file>]\n"
+                     "                   [--game valve|ps2|bshift|gearbox|hunger|decay] [--palettes] [--palette-csv <file>]\n"
                      "      Make the card's archives again from the stage, cooking nothing\n"
-                     "      (Half-Life's, unless --game names an expansion). --palettes prints\n"
+                     "      (Half-Life's, unless --game names an expansion, or ps2, its\n"
+                     "      PlayStation 2 version). --palettes prints\n"
                      "      what each map's 4x4 palettes would come to as one pool;\n"
                      "      --palette-csv writes it for every map to <file>.\n"
-                     "  hlds-convert remove -o <card root> [--game valve|bshift|gearbox|hunger|decay] [--stage <folder>]\n"
+                     "  hlds-convert remove -o <card root> [--game valve|ps2|bshift|gearbox|hunger|decay] [--stage <folder>]\n"
                      "                     <map>...\n"
                      "      Take maps off the card, with what they are sent as for Download\n"
                      "      Play and the music no map left starts; what the maps left share\n"
@@ -568,7 +569,7 @@ namespace
         for (int game = 0; game < install::kRomGames; ++game)
         {
             const std::span<const std::uint8_t> rom = install::bundledRom(game);
-            const bool there = install::gameDataIn(data, game);
+            const bool there = install::gamePlayableIn(data, game);
             if (rom.empty() || !install::romWanted(game, device, there))
             {
                 if (!rom.empty() && there)
@@ -909,11 +910,13 @@ namespace
                 }
             }
         }
-        // (The PC's maps and the PlayStation 2 version's don't mix.)
+        // (The PC's maps and the PlayStation 2 version's don't mix: Half-Life's
+        // are in two folders, and Decay's in one.)
         {
-            const std::vector<std::string> there = converter.cardMaps();
-            const int edition = there.empty() ? -1 : install::editionOnCard(options.cardRoot, converter.game());
             const bool ps2 = isPs2Copy(options.gameDir);
+            const int place = install::placeOf(converter.game(), ps2);
+            const std::vector<std::string> there = converter.cardMaps();
+            const int edition = there.empty() ? -1 : install::editionOnCard(options.cardRoot, place);
             if (edition >= 0 && (edition == hldata::kEditionPs2) != ps2)
             {
                 const char *const other = ps2 ? "PC" : "PlayStation 2";
@@ -995,6 +998,16 @@ namespace
         return failed == 0 ? 0 : 1;
     }
 
+    /// `--game <name>`: a game by its folder's name, or `ps2`, Half-Life's
+    /// PlayStation 2 version, in a folder of its own on the card.
+    bool readGame(const std::string &name, ConvertOptions &options)
+    {
+        const bool ps2 = name == "ps2";
+        options.game = ps2 ? hldata::kGameHalfLife : hldata::gameFromFolder(name.c_str());
+        options.edition = ps2 ? hldata::kEditionPs2 : hldata::kEditionPc;
+        return options.game < hldata::kGameCount;
+    }
+
     /// pack: the card's archives again, from the stage.
     int cmdPack(const std::vector<std::string> &args)
     {
@@ -1017,8 +1030,7 @@ namespace
                 paletteLines = true;
             else if (args[i] == "--game" && i + 1 < args.size())
             {
-                options.game = hldata::gameFromFolder(args[++i].c_str());
-                if (options.game >= hldata::kGameCount)
+                if (!readGame(args[++i], options))
                     return usage();
             }
             else
@@ -1088,8 +1100,7 @@ namespace
                 options.compress = false;
             else if (args[i] == "--game" && i + 1 < args.size())
             {
-                options.game = hldata::gameFromFolder(args[++i].c_str());
-                if (options.game >= hldata::kGameCount)
+                if (!readGame(args[++i], options))
                     return usage();
             }
             else if (!args[i].empty() && args[i][0] != '-')

@@ -76,6 +76,13 @@ void Achievements::load()
     hldata::readAchievements(bytes, size, tracker.data);
 }
 
+void Achievements::reload()
+{
+    tracker.data = {};
+    tracker.unsaved = tracker.counted = false;
+    load();
+}
+
 bool Achievements::save()
 {
     const hlrt::DebugLog::Perf::CardWho cardWho("achievements");

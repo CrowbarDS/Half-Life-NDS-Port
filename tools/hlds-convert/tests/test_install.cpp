@@ -356,9 +356,51 @@ namespace
         plan = planCopy(data, roms, card, kAllGames);
         check(std::find(plan.remove.begin(), plan.remove.end(), out / "maps/c1.npac") == plan.remove.end(),
               "nothing of a game the cache has not whole is removed");
-        check(gameOfDataFile("bshift/maps/a.npac") == hldata::kGameBlueShift && gameOfDataFile("maps/a.npac") == 0 &&
-                  gameOfDataFile("gearbox/common.npac") == hldata::kGameOpFor,
-              "the game of a file by its folder");
+        check(placeOfDataFile("bshift/maps/a.npac") == hldata::kGameBlueShift && placeOfDataFile("maps/a.npac") == 0 &&
+                  placeOfDataFile("gearbox/common.npac") == hldata::kGameOpFor && placeOfDataFile("ps2/maps/a.npac") == kPlacePs2,
+              "the place of a file by its folder");
+    }
+
+    /// Half-Life's PlayStation 2 version beside the PC's: installing one
+    /// leaves the other, with its saves, as it was.
+    void testBothVersions(const fs::path &root)
+    {
+        const fs::path data = root / "cache/_nds/hl_nds/data", card = root / "card", out = card / "_nds/hl_nds/data";
+        const fs::path rom = root / "half-life-nds-port.nds";
+        const unsigned pc = 1u << placeOf(hldata::kGameHalfLife, false), ps2 = 1u << placeOf(hldata::kGameHalfLife, true);
+        check(placeOf(hldata::kGameDecay, true) == hldata::kGameDecay && gameOfPlace(kPlacePs2) == hldata::kGameHalfLife,
+              "Half-Life only has two places");
+        put(rom, "rom");
+        put(data / "ps2/manifest.bin", "ps2 list");
+        put(data / "ps2/maps/c0a0.npac", "ps2 map");
+        put(data / "ps2/saves/auto.sav", "never copied");
+        std::string why;
+        // A card with none: the disc's alone, with the program.
+        check(runCopy(planCopy(data, {rom}, card, ps2), nullptr, nullptr, why), "both: the disc's goes on");
+        check(read(out / "ps2/maps/c0a0.npac") == "ps2 map" && read(card / rom.filename()) == "rom" &&
+                  !gameDataIn(out, hldata::kGameHalfLife) && gameDataIn(out, kPlacePs2) &&
+                  gamePlayableIn(out, hldata::kGameHalfLife) && !gamePlayableIn(out, hldata::kGameDecay),
+              "both: ... in its own folder, with Half-Life's program");
+        check(!fs::exists(out / "ps2/saves/auto.sav"), "both: a save is never copied");
+        put(out / "ps2/saves/auto.sav", "ps2 save");
+        // Then the PC's.
+        put(data / "manifest.bin", "pc list");
+        put(data / "maps/c0a0.npac", "pc map");
+        put(data / "maps/c1a0.npac", "pc map");
+        check(runCopy(planCopy(data, {rom}, card, pc), nullptr, nullptr, why), "both: the PC's goes on");
+        put(out / "saves/auto.sav", "pc save");
+        using V = std::vector<std::string>;
+        check(mapsOnCard(card, hldata::kGameHalfLife) == V{"c0a0", "c1a0"} && mapsOnCard(card, kPlacePs2) == V{"c0a0"} &&
+                  read(out / "ps2/maps/c0a0.npac") == "ps2 map" && read(out / "ps2/saves/auto.sav") == "ps2 save",
+              "both: ... and the disc's is as it was");
+        // The disc's again, with another map: only its own old one goes.
+        fs::remove(data / "ps2/maps/c0a0.npac");
+        put(data / "ps2/maps/ht01.npac", "ps2 map");
+        fs::remove(data / "maps/c1a0.npac");
+        check(runCopy(planCopy(data, {rom}, card, ps2), nullptr, nullptr, why), "both: the disc's again");
+        check(mapsOnCard(card, kPlacePs2) == V{"ht01"} && mapsOnCard(card, hldata::kGameHalfLife) == V{"c0a0", "c1a0"} &&
+                  read(out / "saves/auto.sav") == "pc save" && read(out / "ps2/saves/auto.sav") == "ps2 save",
+              "both: ... its old map gone, the PC's maps and the saves of both left");
     }
 
     /// The program built into the converter, put on a card: when it has
@@ -715,6 +757,7 @@ int main()
     testOneGame(root / "o");
     testRomPut(root / "r");
     testEdition(root / "e");
+    testBothVersions(root / "both");
     testRomFor(root / "h");
     testIcon(root / "i");
     testServerIni(root / "s");

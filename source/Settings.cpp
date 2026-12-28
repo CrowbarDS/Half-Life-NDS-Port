@@ -118,6 +118,7 @@ void Settings::load()
         seekPlayers = data.seekPlayers != 0;
         useMarks = data.useMarks;
         lockOn = data.lockOn;
+        halfLifePs2 = data.halfLifePs2 != 0;
         vibration = data.vibration;
         lastGame = data.lastGame;
 #endif
@@ -285,6 +286,7 @@ bool Settings::save() const
     data.seekPlayers = seekPlayers;
     data.useMarks = useMarks;
     data.lockOn = lockOn;
+    data.halfLifePs2 = halfLifePs2 ? 1 : 0;
     data.vibration = vibration;
     data.lastGame = lastGame;
 #endif

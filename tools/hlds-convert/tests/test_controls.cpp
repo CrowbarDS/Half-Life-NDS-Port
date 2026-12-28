@@ -2124,6 +2124,32 @@ namespace
             activeGame = game, activeEdition = edition;
         }
 
+        // A version 38 file: one Half-Life to a card.
+        {
+            constexpr std::size_t flags = yas::mem | yas::binary | yas::no_header;
+            SettingsData old;
+            old.keys[kActionLock] = static_cast<std::uint16_t>(kButtonL);
+            old.useMarks = kAidOff;
+            old.lockOn = kAidOn;
+            old.halfLifePs2 = 1; // (not in a version 38 file)
+            yas::mem_ostream os;
+            yas::binary_oarchive<yas::mem_ostream, flags> oa(os);
+            serializeSettings(kSettingsVersionThirtyEight, old, oa);
+            const auto buf = os.get_intrusive_buffer();
+            SettingsHeader header{};
+            std::memcpy(header.magic, kSettingsMagic, sizeof(header.magic));
+            header.version = kSettingsVersionThirtyEight;
+            header.payloadBytes = static_cast<std::uint16_t>(buf.size);
+            header.crc32 = crc32(reinterpret_cast<const std::uint8_t *>(buf.data), static_cast<std::uint32_t>(buf.size));
+            std::vector<std::uint8_t> file(sizeof(header) + buf.size);
+            std::memcpy(file.data(), &header, sizeof(header));
+            std::memcpy(file.data() + sizeof(header), buf.data, buf.size);
+            SettingsData back;
+            check(readSettings(file.data(), file.size(), back) && back.keys[kActionLock] == kButtonL && back.useMarks == kAidOff &&
+                      back.lockOn == kAidOn && back.halfLifePs2 == 0,
+                  "a version 38 file is read with all it had, the PC's Half-Life the one played");
+        }
+
         // A version 35 file: nobody joined during a match.
         {
             constexpr std::size_t flags = yas::mem | yas::binary | yas::no_header;

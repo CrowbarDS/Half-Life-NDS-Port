@@ -567,6 +567,15 @@ void Global::mountCommon()
 #endif
 }
 
+#ifndef HLDS_CHILD
+void Global::remountCommon()
+{
+    if (NEA_NpacIsMounted("common"))
+        NEA_NpacUnmount("common");
+    mountCommon();
+}
+#endif
+
 #ifdef HLDS_CHILD
 // (Sent the game: its card is the DSi's SD, the ARM7's.)
 bool Global::cardOnArm9() const { return false; }

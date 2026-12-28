@@ -50,6 +50,11 @@ namespace hlrt
         /// The game's letters read in, if they are not yet (and the card --
         /// or what a host sent -- has them): once for good.
         void loadFonts();
+#if HLDS_WITH(HALFLIFE) && !defined(HLDS_CHILD)
+        /// The common archive is another's (game/Version.hpp): its letters in
+        /// place of the last one's.
+        void reloadFonts();
+#endif
         /// A block of cells, `w` by `h` from cell (`x`, `y`), in colours of
         /// its own -- palette `bank` (1..15) of the sub engine: the sixteen
         /// as ever but 1, 2 and 3, which are `three` (a picture in a colour
@@ -84,6 +89,9 @@ namespace hlrt
         bool listOn_ = false;
         hldata::Canvas heading_, marker_;
         hldata::FontView fonts_[hldata::kFontCount];
+#if HLDS_WITH(HALFLIFE) && !defined(HLDS_CHILD)
+        std::uint8_t *fontBlocks_[hldata::kFontCount] = {}; ///< theirs, for reloadFonts
+#endif
         hldata::FontView plain_;
     };
 

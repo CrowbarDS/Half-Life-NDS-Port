@@ -61,6 +61,8 @@ public:
     /// The brackets round what USE would take, and Lock-On (hldata::kAid*).
     std::uint8_t useMarks = hldata::kAidUnchosen;
     std::uint8_t lockOn = hldata::kAidUnchosen;
+    /// Half-Life was last played in its PlayStation 2 version (game/Version.hpp).
+    bool halfLifePs2 = false;
 #endif
     /// The game writes its own save at save points and on arriving in a map.
     bool autosave = true;

@@ -147,6 +147,20 @@ namespace hldata
         }
     }
 
+    /// Whose maps a card's are: the PC's, or those of the game's PlayStation 2
+    /// version, which are not the same maps (activeEdition).
+    inline constexpr std::uint8_t kEditionPc = 0, kEditionPs2 = 1;
+
+    /// Half-Life's PlayStation 2 version's folder, under data/: a card may
+    /// have it beside the PC's, each with its own maps, music and saves.
+    inline constexpr char kPs2CardDir[] = "ps2/";
+    /// A game's folder under data/, by whose maps are in it. (Decay's two
+    /// versions have one folder between them: a card has one or the other.)
+    inline constexpr const char *cardFolder(GameId game, std::uint8_t edition)
+    {
+        return game == kGameHalfLife && edition == kEditionPs2 ? kPs2CardDir : gameInfo(game).cardDir;
+    }
+
     /// The game a folder of the player's is (its name, any case), or
     /// kGameCount for none of these.
     inline GameId gameFromFolder(const char *name)
@@ -178,7 +192,6 @@ namespace hldata
     /// PlayStation 2 version, which are not the same maps. The manifest says
     /// so, and a save is of one or of the other. (A console sent the game
     /// saves nothing to a card, and is not told.)
-    inline constexpr std::uint8_t kEditionPc = 0, kEditionPs2 = 1;
 #ifdef HLDS_CHILD
     inline constexpr std::uint8_t activeEdition = kEditionPc;
 #else

@@ -10,6 +10,9 @@ Multiplayer = MULTIPLAYER
 Options = OPTIONS
 Achievements = ACHIEVEMENTS
 Quit = QUIT
+# (Half-Life, a card with both: the one it is not.)
+Ps2Version = PLAYSTATION 2 VERSION
+PcVersion = PC VERSION
 Host = HOST
 Join = JOIN
 Online = ONLINE

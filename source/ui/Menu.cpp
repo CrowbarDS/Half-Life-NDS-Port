@@ -33,6 +33,7 @@
 #include "audio/Voice.hpp"
 #include "data/LevelFile.hpp"
 #include "game/SaveGame.hpp"
+#include "game/Version.hpp"
 #include "net/DlHost.hpp"
 #include "net/DlSend.hpp"
 #include "net/NetGame.hpp"
@@ -172,6 +173,9 @@ namespace hlrt
             kGameUplink,   ///< ... Half-Life: Uplink
             kNewSkill,     ///< ... and how hard (its value row)
             kQuit,         ///< the title's: back to whatever started the game
+#if HLDS_WITH(HALFLIFE) && !defined(HLDS_CHILD)
+            kOtherVersion, ///< ... and Half-Life's other version, of a card with both
+#endif
             kSendDemo,     ///< MULTIPLAYER's: a demo sent to a console without the game
             kDemoUplink,
             kDemoHazard,
@@ -288,6 +292,9 @@ namespace hlrt
 #endif
                                   {Kind::Button, kOptions, ui::txt::front::Options},
                                   {Kind::Button, kAchievementsOpen, ui::txt::front::Achievements},
+#if HLDS_WITH(HALFLIFE) && !defined(HLDS_CHILD)
+                                  {Kind::Button, kOtherVersion, ui::txt::front::Ps2Version},
+#endif
                                   {Kind::Button, kQuit, ui::txt::front::Quit}};
         // A game between consoles (source/net/NetGame.hpp).
         const Row kMultiRows[] = {{Kind::Button, kNetHost, ui::txt::front::Host},
@@ -522,6 +529,10 @@ namespace hlrt
                 (id == kAchievementsOpen && !activeGameInfo().achievements))
                 return true;
 #endif
+#if HLDS_WITH(HALFLIFE) && !defined(HLDS_CHILD)
+            if (id == kOtherVersion)
+                return !version::both();
+#endif
 #if HLDS_WITH(HUNGER)
             // (A game of episodes offers them, each only if it is there, in
             // place of the game itself.)
@@ -630,8 +641,14 @@ namespace hlrt
             count = 0;
             for (int i = 0; i < all && count < 16; ++i)
             {
-                if (!hiddenRow(table[i].id))
-                    shown[count++] = table[i];
+                if (hiddenRow(table[i].id))
+                    continue;
+                shown[count] = table[i];
+#if HLDS_WITH(HALFLIFE) && !defined(HLDS_CHILD)
+                if (table[i].id == kOtherVersion && global.ps2Folder)
+                    shown[count].label = ui::txt::front::PcVersion;
+#endif
+                ++count;
             }
 #ifndef HLDS_CHILD
             // (An expansion's own names for its rows: PLAY BLUE SHIFT, BOOT CAMP.)
@@ -5316,6 +5333,9 @@ namespace hlrt
         case kSave:    return Action::Save;
         case kCommand: return Action::Command;
         case kQuit:    return Action::Quit;
+#if HLDS_WITH(HALFLIFE) && !defined(HLDS_CHILD)
+        case kOtherVersion: return Action::OtherVersion;
+#endif
         case kNewGame:
             // (From the title there is nothing to lose: straight to which
             // game. No save is touched either way: a new game only begins.)

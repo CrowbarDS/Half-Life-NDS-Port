@@ -49,6 +49,7 @@ namespace hlrt
             StopDemo,   ///< the host's: no more of the demo being served
             SendDemo,   ///< the host's: all out for a moment, to give the game to more
             LetIn,      ///< the host's: one come during the match, let in to watch it
+            OtherVersion, ///< the title's: Half-Life's other version played (game/Version.hpp)
             PlayOnline, ///< the pause page's: the game saved, then openOnline()
         };
 

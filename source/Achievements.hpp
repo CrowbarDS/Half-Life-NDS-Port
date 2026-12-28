@@ -17,6 +17,8 @@ public:
 
     /// Read achievements.dat. Absent or unreadable: none earned yet.
     void load();
+    /// ... of the version gone over to (game/Version.hpp).
+    void reload();
     /// Write achievements.dat. False if the card cannot be written.
     bool save();
     /// Write it if anything has been counted since it was last written.

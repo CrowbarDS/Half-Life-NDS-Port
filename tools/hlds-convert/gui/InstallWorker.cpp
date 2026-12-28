@@ -29,6 +29,7 @@
 #include "BundledRom.hpp"
 #include "Install.hpp"
 #include "hlds/Converter.hpp"
+#include "hlds/Ps2Disc.hpp"
 
 namespace
 {
@@ -322,14 +323,23 @@ bool InstallWorker::convert(QString &why)
 
 namespace
 {
+    /// Where the game in `folder` is kept on a card.
+    int placeOfFolder(const QString &folder)
+    {
+        return hlds::install::placeOf(hlds::gameOfFolder(toPath(folder)), hlds::isPs2Copy(toPath(folder)));
+    }
+
     /// Where a game's stamps are kept in the cache (an expansion's in a
-    /// folder of its own).
+    /// folder of its own, and the PlayStation 2 version's).
     QString stampsOf(const QString &cache, const QString &game)
     {
-        const hldata::GameId id = hlds::gameOfFolder(toPath(game));
-        const QString own = QString::fromLatin1(hldata::gameInfo(id).cardDir);
-        return cache + QStringLiteral("/stamps") +
-               (own.isEmpty() ? QString() : QLatin1Char('/') + QString::fromLatin1(hldata::gameInfo(id).steamDir));
+        const int place = placeOfFolder(game);
+        const QString stamps = cache + QStringLiteral("/stamps");
+        if (place == hldata::kGameHalfLife)
+            return stamps;
+        if (place == hlds::install::kPlacePs2)
+            return stamps + QStringLiteral("/ps2");
+        return stamps + QLatin1Char('/') + QString::fromLatin1(hldata::gameInfo(static_cast<hldata::GameId>(place)).steamDir);
     }
 }
 
@@ -355,8 +365,8 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
     const QString cardCache = job_.cache + QStringLiteral("/card");
     const QString stage = job_.cache + QStringLiteral("/stage");
     // (An expansion's in a folder of its own, as on the card: HlGame.hpp.)
-    const hldata::GameId id = hlds::gameOfFolder(toPath(game));
-    const QString own = QString::fromLatin1(hldata::gameInfo(id).cardDir);
+    const int place = placeOfFolder(game);
+    const QString own = QString::fromStdString(hlds::install::placeFolder(place));
     const QString stamps = stampsOf(job_.cache, game), packs = packsOf(game, chosen.addon, chosen.hd);
     if (chosen.hd)
         emit logLine(QStringLiteral("The high definition pack's models are used"));
@@ -370,7 +380,7 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
     // The maps the card is to have of this game: those chosen, with or
     // without those on it (or those on it less those chosen).
     const hlds::install::CardMode mode = chosen.mode;
-    std::vector<std::string> chosenNames, onCard = hlds::install::mapsOnCard(toPath(job_.card), id);
+    std::vector<std::string> chosenNames, onCard = hlds::install::mapsOnCard(toPath(job_.card), place);
     for (const QString &map : maps)
         chosenNames.push_back(map.toLower().toStdString());
     const std::vector<std::string> after = hlds::install::mapsAfter(mode, chosenNames, onCard);
@@ -622,7 +632,7 @@ bool InstallWorker::copy(QString &why)
     // (Only the games chosen: what another has on the card stays as it is.)
     unsigned games = 0;
     for (const Job::Game &game : job_.games)
-        games |= 1u << hlds::gameOfFolder(toPath(game.folder));
+        games |= 1u << placeOfFolder(game.folder);
     const hlds::install::CopyPlan plan = hlds::install::planCopy(data, roms, toPath(job_.card), games);
     emit logLine(QStringLiteral("%1 files to copy, %2 already on the card").arg(plan.copy.size()).arg(plan.same));
     std::string error;

@@ -289,8 +289,8 @@ namespace hlrt
                 got = std::fread(block, 1, static_cast<std::size_t>(size), file) == static_cast<std::size_t>(size);
             }
             std::fclose(file);
-            // (Kept for good if it is a font: these are for as long as the
-            // game runs.)
+            // (Kept if it is a font: these are for as long as the game runs,
+            // or until it is changed for its other version.)
             if (!got || !fonts_[n].open(block, static_cast<std::size_t>(size)))
             {
                 if (inPak)
@@ -298,8 +298,29 @@ namespace hlrt
                 else
                     std::free(block);
             }
+#if HLDS_WITH(HALFLIFE) && !defined(HLDS_CHILD)
+            else
+                fontBlocks_[n] = block;
+#endif
         }
     }
+
+#if HLDS_WITH(HALFLIFE) && !defined(HLDS_CHILD)
+    void TouchCanvas::reloadFonts()
+    {
+        for (int n = 0; n < hldata::kFontCount; ++n)
+        {
+            fonts_[n] = hldata::FontView();
+            if (n == hldata::kFontConsole && !global.isDSi)
+                slot2::let(fontBlocks_[n]);
+            else
+                std::free(fontBlocks_[n]);
+            fontBlocks_[n] = nullptr;
+        }
+        loaded_ = false;
+        loadFonts();
+    }
+#endif
 
     const hldata::FontView &TouchCanvas::font(int which)
     {

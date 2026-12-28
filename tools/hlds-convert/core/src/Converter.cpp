@@ -114,7 +114,9 @@ namespace hlds
         }
         // (What the shared code asks of the game: its weapons' slots...)
         hldata::activeGame = options_.game;
-        hldata::activeEdition = isPs2Copy(options_.gameDir) ? hldata::kEditionPs2 : hldata::kEditionPc;
+        if (!options_.gameDir.empty())
+            options_.edition = isPs2Copy(options_.gameDir) ? hldata::kEditionPs2 : hldata::kEditionPc;
+        hldata::activeEdition = options_.edition;
         // (What the run may keep busy: the encoders too, not only the maps.)
         setEncodeThreads(options_.jobs > 0 ? static_cast<unsigned>(options_.jobs) : 0u);
     }
@@ -124,23 +126,23 @@ namespace hlds
         return cardRoot / "_nds" / "hl_nds" / "data";
     }
 
-    fs::path Converter::gameDataDir(const fs::path &cardRoot, hldata::GameId game)
+    fs::path Converter::gameDataDir(const fs::path &cardRoot, hldata::GameId game, std::uint8_t edition)
     {
-        const char *own = hldata::gameInfo(game).cardDir;
+        const char *own = hldata::cardFolder(game, edition);
         return *own != '\0' ? dataDir(cardRoot) / fs::path(own).parent_path() : dataDir(cardRoot);
     }
 
     fs::path Converter::stageDir() const
     {
         if (!options_.stageRoot.empty())
-            return gameDataDir(options_.stageRoot, options_.game);
+            return gameDataDir(options_.stageRoot, options_.game, options_.edition);
         // (A card root given with a slash at its end has no last name.)
         fs::path card = options_.cardRoot;
         if (!card.has_filename())
             card = card.parent_path();
         fs::path beside = card;
         beside += "-stage";
-        return gameDataDir(beside, options_.game);
+        return gameDataDir(beside, options_.game, options_.edition);
     }
 
     void Converter::packInto(MapResult &result) const
@@ -596,13 +598,13 @@ namespace hlds
             return result;
         }
         result.name = lower(bspPath.stem().string());
-        // (Decay's maps, a DSi's only, have budgets of their own.)
+        // (Decay's maps, a DSi's only, have some rules of their own.)
         const bool decay = options_.game == hldata::kGameDecay;
-
-        BspFile bsp;
         // (... and so have the textures of whatever has a crowd of large skins
         // beside them: Decay's, the disc's, a high definition pack's.)
         const bool tight = madeForPs2() || !options_.hdDir.empty();
+
+        BspFile bsp;
         if (!bsp.load(bspPath, result.error))
             return result;
         if (isHeavyMap(result.name))
@@ -4757,9 +4759,7 @@ namespace hlds
         // Which game, by the name its folder gives it (liblist.gam's).
         manifest.game = options_.game;
         // (Whose maps; packed again with no game folder, as they were.)
-        manifest.edition = options_.gameDir.empty()        ? previous.edition
-                           : isPs2Copy(options_.gameDir) ? hldata::kEditionPs2
-                                                         : hldata::kEditionPc;
+        manifest.edition = options_.gameDir.empty() ? previous.edition : options_.edition;
         if (manifest.edition == hldata::kEditionPc)
             manifest.format = hldata::kManifestPcVersion;
         // (Packed again with no game folder: the name it had.)

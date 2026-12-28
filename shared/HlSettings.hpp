@@ -236,6 +236,9 @@ namespace hldata
         /// version 38): until chosen, as the game is (aidOn).
         std::uint8_t useMarks = kAidUnchosen;
         std::uint8_t lockOn = kAidUnchosen;
+        /// Half-Life was last played in its PlayStation 2 version, of a card
+        /// that has both (version 39): started with.
+        std::uint8_t halfLifePs2 = 0;
 
         /// What a file of version 8 held: all but the controls.
         template <class Ar>
@@ -316,9 +319,20 @@ namespace hldata
                 ar &keys[a];
             ar &useMarks;
             ar &lockOn;
+            ar &halfLifePs2;
 #endif
         }
 #ifndef HLDS_CHILD
+        /// ... and of version 38: one Half-Life to a card.
+        template <class Ar>
+        void serializeThirtyEight(Ar &ar)
+        {
+            serializeThirtySeven(ar);
+            for (int a = kActionsBeforeLock; a < kActionCount; ++a)
+                ar &keys[a];
+            ar &useMarks;
+            ar &lockOn;
+        }
         /// ... and of version 37: neither brackets nor Lock-On (read as not
         /// chosen).
         template <class Ar>
@@ -523,8 +537,9 @@ namespace hldata
     inline constexpr std::uint8_t kQualityStandard = 0, kQualityHigh = 1, kQualityChoices = 2;
 
     inline constexpr char kSettingsMagic[4] = {'H', 'L', 'S', 'T'};
-    inline constexpr std::uint16_t kSettingsVersion = 38;
-    /// The versions before, which are still read: 37 had neither brackets
+    inline constexpr std::uint16_t kSettingsVersion = 39;
+    /// The versions before, which are still read: 38 had one Half-Life to a
+    /// card (read as the PC's); 37 had neither brackets
     /// round what USE takes nor Lock-On (read as not chosen); 36 looked for nobody online
     /// while playing alone (read as so); 35 let nobody join during
     /// a match (read as asked); 34 had SPRAY only on the
@@ -551,6 +566,7 @@ namespace hldata
     /// 11 had no achievements' pop-ups to turn off; 10 had no autoaim; 9 had
     /// the layouts but no aim speed, custom buttons or stylus pressure; 8 no
     /// controls to choose.
+    inline constexpr std::uint16_t kSettingsVersionThirtyEight = 38;
     inline constexpr std::uint16_t kSettingsVersionThirtySeven = 37;
     inline constexpr std::uint16_t kSettingsVersionThirtySix = 36;
     inline constexpr std::uint16_t kSettingsVersionThirtyFive = 35;
@@ -679,6 +695,8 @@ namespace hldata
             data.serializeThirtyTwo(ar);
         else if (version == kSettingsVersionThirtyThree)
             data.serializeThirtyThree(ar);
+        else if (version == kSettingsVersionThirtyEight)
+            data.serializeThirtyEight(ar);
         else if (version == kSettingsVersionThirtySeven)
             data.serializeThirtySeven(ar);
         else if (version == kSettingsVersionThirtySix)
@@ -702,7 +720,7 @@ namespace hldata
     inline constexpr std::uint16_t kSettingsPayload[] = {
         17,  20,  52,  53,  54,  57,  100, 168, 169, 170, 174, // 8 to 18
         175, 176, 178, 179, 180, 188, 189, 192, 193, 194, 195, // 19 to 29
-        196, 197, 198, 200, 201, 204, 205, 206, 210,           // 30 to 38
+        196, 197, 198, 200, 201, 204, 205, 206, 210, 211,      // 30 to 39
     };
     static_assert(sizeof(kSettingsPayload) / sizeof(kSettingsPayload[0]) ==
                       kSettingsVersion - kSettingsVersionBefore + 1,
@@ -738,7 +756,8 @@ namespace hldata
             return false;
         std::memcpy(&header, bytes, sizeof(header));
         if (std::memcmp(header.magic, kSettingsMagic, sizeof(header.magic)) != 0 ||
-            (header.version != kSettingsVersion && header.version != kSettingsVersionThirtySeven &&
+            (header.version != kSettingsVersion && header.version != kSettingsVersionThirtyEight &&
+             header.version != kSettingsVersionThirtySeven &&
              header.version != kSettingsVersionThirtySix &&
              header.version != kSettingsVersionThirtyFive &&
              header.version != kSettingsVersionThirtyFour &&
@@ -835,7 +854,7 @@ namespace hldata
         // does not check, it has no room for.)
         if (!idleStep(read.hostIdleMinutes) || read.vibration >= kRumbleSettings || read.sprayWay >= kSprayWays ||
             read.hostJoin >= kHostJoinChoices || read.seekPlayers > 1 || read.useMarks >= kAidChoices ||
-            read.lockOn >= kAidChoices)
+            read.lockOn >= kAidChoices || read.halfLifePs2 > 1)
             return false;
 #endif
         out = read;

@@ -3063,7 +3063,8 @@ music, intro, saves and manifest. The manifest says which game it is
 rather than a game's -- the settings, `perf.txt`, `server.ini` -- stays
 in `data/`. The stage has a folder for each game too, so that two games'
 files of the same name (each has its own `v_9mmhandgun.mdl`: its own hands)
-never take each other's place.
+never take each other's place. Half-Life's PlayStation 2 version is in
+`data/ps2/`, beside the PC's (`cardFolder`, `HlGame.hpp`).
 
 **On the console**, each game is a ROM of its own (below), picked in the
 launcher: its program plays that game alone, fixed when it is built
@@ -3648,9 +3649,20 @@ coat has no folds left. Decay's maps take the names the PC version gave them
 **Editions.** Its maps are not the PC's: a save of one can't be loaded on the
 other. So a card's manifest says whose maps it holds (`Manifest::edition`,
 `kEditionPc` or `kEditionPs2`), each save says whose it was made on, and one of
-the other is refused with a sentence. The two are not mixed on a card: the
-installer and `hlds-convert` put one in the place of the other, or do nothing.
-A PC game's manifest is written as it was before there were two.
+the other is refused with a sentence. A PC game's manifest is written as it was
+before there were two.
+
+Half-Life's two versions may share a card, each in a folder of its own with its
+maps, music, saves and achievements: `data/` and `data/ps2/`. Installing one
+leaves the other as it is (`placeOf`, `Install.hpp`). Decay's two have one
+folder, so the installer and `hlds-convert` put one in the place of the other,
+or do nothing.
+
+Half-Life's program looks for both at start-up (`game/Version.cpp`). With both
+there, the title has a row that goes over to the other: it mounts that one's
+common archive, reads its manifest, and loads its letters, pictures, saves and
+achievements. The one played last is started with (`SettingsData::halfLifePs2`),
+or the other if that one can't be read. The settings are the same for both.
 
 **What its Half-Life has of its own** is a family of the program's
 (`kFamilyPs2`, `HlPs2.hpp`), in the ROM and loaded only with the maps that need

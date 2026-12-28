@@ -188,10 +188,9 @@ namespace hlds::install
         {
             // (An expansion's, in its folder: its saves and achievements.)
             std::string relative = path;
-            for (int g = 0; g < hldata::kGameCount; ++g)
+            for (int place = 0; place < kPlaces; ++place)
             {
-                const hldata::GameInfo &game = hldata::gameInfo(static_cast<hldata::GameId>(g));
-                const std::string folder = game.cardDir;
+                const std::string folder = placeFolder(place);
                 if (!folder.empty() && relative.rfind(folder, 0) == 0)
                     relative = relative.substr(folder.size());
             }
@@ -637,24 +636,37 @@ namespace hlds::install
 
     static_assert(kRomGames == hldata::kGameCount, "a program for each game (RomHeader.hpp)");
 
-    bool gameDataIn(const fs::path &data, int game)
+    std::string placeFolder(int place)
     {
-        if (game < 0 || game >= hldata::kGameCount)
+        return place >= 0 && place < kPlaces
+                   ? hldata::cardFolder(static_cast<hldata::GameId>(gameOfPlace(place)),
+                                        place == kPlacePs2 ? hldata::kEditionPs2 : hldata::kEditionPc)
+                   : std::string();
+    }
+
+    bool gameDataIn(const fs::path &data, int place)
+    {
+        if (place < 0 || place >= kPlaces)
             return false;
         std::error_code ec;
-        return fs::is_regular_file(data / (std::string(hldata::gameInfo(static_cast<hldata::GameId>(game)).cardDir) +
+        return fs::is_regular_file(data / (placeFolder(place) +
                                            "manifest.bin"),
                                    ec);
     }
 
-    std::vector<std::string> mapsOnCard(const fs::path &card, int game)
+    bool gamePlayableIn(const fs::path &data, int game)
+    {
+        return gameDataIn(data, placeOf(game, false)) || gameDataIn(data, placeOf(game, true));
+    }
+
+    std::vector<std::string> mapsOnCard(const fs::path &card, int place)
     {
         std::vector<std::string> names;
-        if (game < 0 || game >= hldata::kGameCount)
+        if (place < 0 || place >= kPlaces)
             return names;
         std::error_code ec;
         const fs::path maps = card / "_nds" / "hl_nds" / "data" /
-                              (std::string(hldata::gameInfo(static_cast<hldata::GameId>(game)).cardDir) + "maps");
+                              (placeFolder(place) + "maps");
         for (auto it = fs::directory_iterator(maps, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
         {
             if (it->path().extension() != ".npac")
@@ -668,12 +680,12 @@ namespace hlds::install
         return names;
     }
 
-    int editionOnCard(const fs::path &card, int game)
+    int editionOnCard(const fs::path &card, int place)
     {
-        if (game < 0 || game >= hldata::kGameCount)
+        if (place < 0 || place >= kPlaces)
             return -1;
         std::ifstream in(card / "_nds" / "hl_nds" / "data" /
-                             (std::string(hldata::gameInfo(static_cast<hldata::GameId>(game)).cardDir) + "manifest.bin"),
+                             (placeFolder(place) + "manifest.bin"),
                          std::ios::binary);
         const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         hldata::Manifest manifest;
@@ -706,16 +718,19 @@ namespace hlds::install
         out.clear();
         if (game < 0 || game >= hldata::kGameCount)
             return false;
-        const fs::path file =
-            data / (std::string(hldata::gameInfo(static_cast<hldata::GameId>(game)).cardDir) + hldata::kIconFile);
-        std::ifstream in(file, std::ios::binary);
-        if (!in)
-            return false;
-        out.resize(hldata::kIconBytes + 1);
-        in.read(reinterpret_cast<char *>(out.data()), static_cast<std::streamsize>(out.size()));
-        const bool whole = in.gcount() == static_cast<std::streamsize>(hldata::kIconBytes);
-        out.resize(whole ? hldata::kIconBytes : 0);
-        return whole;
+        for (const bool ps2 : {false, true})
+        {
+            std::ifstream in(data / (placeFolder(placeOf(game, ps2)) + hldata::kIconFile), std::ios::binary);
+            if (!in)
+                continue;
+            out.resize(hldata::kIconBytes + 1);
+            in.read(reinterpret_cast<char *>(out.data()), static_cast<std::streamsize>(out.size()));
+            const bool whole = in.gcount() == static_cast<std::streamsize>(hldata::kIconBytes);
+            out.resize(whole ? hldata::kIconBytes : 0);
+            if (whole)
+                return true;
+        }
+        return false;
     }
 
     bool romWanted(int game, Device device, bool dataThere)
@@ -727,13 +742,12 @@ namespace hlds::install
         return dataThere;
     }
 
-    int gameOfDataFile(const std::string &relative)
+    int placeOfDataFile(const std::string &relative)
     {
-        for (int g = 1; g < hldata::kGameCount; ++g)
+        for (int place = 1; place < kPlaces; ++place)
         {
-            const std::string folder = hldata::gameInfo(static_cast<hldata::GameId>(g)).cardDir;
-            if (relative.rfind(folder, 0) == 0)
-                return g;
+            if (relative.rfind(placeFolder(place), 0) == 0)
+                return place;
         }
         return hldata::kGameHalfLife;
     }
@@ -743,7 +757,9 @@ namespace hlds::install
         CopyPlan plan;
         plan.card = card;
         const fs::path target = card / "_nds" / "hl_nds" / "data";
-        const auto installing = [games](int game) { return game >= 0 && game < 32 && (games >> game & 1u) != 0; };
+        const auto installing = [games](int place) { return place >= 0 && place < kPlaces && (games >> place & 1u) != 0; };
+        // (A game's program: with any version of it.)
+        const auto installingGame = [&](int game) { return installing(placeOf(game, false)) || installing(placeOf(game, true)); };
         std::vector<CopyPlan::Item> items;
         std::vector<std::string> wanted;
         std::error_code ec;
@@ -752,7 +768,7 @@ namespace hlds::install
             if (!it->is_regular_file(ec))
                 continue;
             const std::string relative = fs::relative(it->path(), data, ec).generic_string();
-            if (playersOwn(relative) || !installing(gameOfDataFile(relative)))
+            if (playersOwn(relative) || !installing(placeOfDataFile(relative)))
                 continue;
             // (A file half written when the computer was turned off.)
             if (it->path().extension().string().rfind(".tmp", 0) == 0)
@@ -767,7 +783,7 @@ namespace hlds::install
             if (rom.empty() || !fs::exists(rom, ec))
                 continue;
             const int game = romGameOf(rom.filename().string());
-            if (game < 0 || !installing(game) || (!gameDataIn(data, game) && !gameDataIn(target, game)))
+            if (game < 0 || !installingGame(game) || (!gamePlayableIn(data, game) && !gamePlayableIn(target, game)))
                 continue;
             romsHere.push_back(rom.filename().string());
             items.push_back({rom, card / rom.filename(), sizeOf(rom)});
@@ -796,13 +812,13 @@ namespace hlds::install
             plan.copy.push_back(std::move(item));
         }
         // Of ours, on the card, and no longer in what is being installed:
-        // of each game being installed and whole here, in its own folder
-        // (Half-Life's own folders only, not an expansion's under it).
-        for (int g = 0; g < hldata::kGameCount; ++g)
+        // of each place being installed and whole here, in its own folder
+        // (the PC's Half-Life's own folders only, not another's under it).
+        for (int place = 0; place < kPlaces; ++place)
         {
-            if (!installing(g) || !gameDataIn(data, g))
+            if (!installing(place) || !gameDataIn(data, place))
                 continue;
-            const std::string own = hldata::gameInfo(static_cast<hldata::GameId>(g)).cardDir;
+            const std::string own = placeFolder(place);
             for (const char *folder : {"maps", "air", "music"})
             {
                 for (auto it = fs::recursive_directory_iterator(target / own / folder, ec);

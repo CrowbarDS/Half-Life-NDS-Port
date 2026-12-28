@@ -152,8 +152,19 @@ public:
     /// for Half-Life, or an expansion's under it.
     std::string gameDir() const
     {
-        return hldata::activeGame == hldata::kGameHalfLife ? dataDir() : otherGameDir();
+        return hldata::activeGame == hldata::kGameHalfLife ? halfLifeDir() : otherGameDir();
     }
+#if HLDS_WITH(HALFLIFE)
+    /// Half-Life's PlayStation 2 version is the one played, from its own
+    /// folder (game/Version.hpp).
+    bool ps2Folder = false;
+    std::string halfLifeDir() const { return ps2Folder ? dataDir() + hldata::kPs2CardDir : dataDir(); }
+#else
+    std::string halfLifeDir() const { return dataDir(); }
+#endif
+    /// The game played has changed (gameDir): its common archive in place
+    /// of the last one's.
+    void remountCommon();
     std::string otherGameDir() const;
 #endif
     /// A map's archive: maps/<name>.npac -- or, a map a host sent for a
@@ -194,7 +205,14 @@ public:
 #endif
     std::string texDir() const { return mapPath("tex/"); }
     /// Written by the game, never by the converter.
-    std::string savesDir() const { return dataDir() + "saves/"; }
+    std::string savesDir() const
+    {
+#if HLDS_WITH(HALFLIFE)
+        return gameDir() + "saves/";
+#else
+        return dataDir() + "saves/";
+#endif
+    }
     /// The saves of the game being played (gameDir's): the saves' own code
     /// (game/SaveGame.cpp). (A match's maps' pictures are Half-Life's:
     /// savesDir.)
