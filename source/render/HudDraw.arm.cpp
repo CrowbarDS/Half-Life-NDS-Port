@@ -1547,21 +1547,15 @@ namespace hlrt
     ///   rows 64..95, x 128..255:   the other four kinds of hurt's pictures
     ///   rows 96..111, x 128..143:  the crosshair; x 160..191: the lamp
     ///   rows 96..111, x 144..159:  (Capture the Flag) the power-up carried
-    ///   rows 112..127, x 128..191: (Capture the Flag) each team's piece;
-    ///                              (Decay, played by one) the other woman
+    ///   rows 112..127, x 128..191: (Capture the Flag) each team's piece
     ///   rows 96..127, x 192..223:  how a driven train is going
     /// The sprites: 0..3 the bottom row, 4 the lamp, 5 the crosshair, 6..13
     /// the kinds of hurt, 14..17 the marks, 18..29 the red of being hurt, 30
-    /// the train, 31 the power-up, 32 and 33 the teams' pieces, or the other
-    /// woman's health.
+    /// the train, 31 the power-up, 32 and 33 the teams' pieces.
     void HudDraw::compose640()
     {
         static int shownHealth = -1, shownArmor = -1, shownWeapon = -1, shownClip = -1, shownSpare = -1,
                    shownExtra = -2, shownLamp = -1;
-#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
-        static int shownOther = -1;
-        constexpr int kOtherCell[2] = {128, 112}, kOtherBank = kBankWhite;
-#endif
 #if HLDS_WITH(OPFOR)
         static int shownCtf = -2;
         constexpr int kPowerupCell[2] = {144, 96}, kCtfCell[3] = {0, 128, 160}, kCtfCellY = 112;
@@ -1622,9 +1616,6 @@ namespace hlrt
             shownHealth = shownArmor = shownWeapon = shownClip = shownSpare = shownLamp = -1;
             shownExtra = -2;
             shownTrain = -1;
-#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
-            shownOther = -1;
-#endif
 #if HLDS_WITH(OPFOR)
             shownCtf = -2;
             shownPowerup = -1;
@@ -1798,44 +1789,6 @@ namespace hlrt
                                    : (lampPercent_ < 20 ? kBankRed : (lampOn_ ? kBankHud : kBankDim));
             sprite(4, hudDs(kHud640LampX), hudDs(kHud640LampY), 1, 2, kLampCell[0], kLampCell[1], bank); // 32 by 16
         }
-#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
-        // A mission played by one: at the top left, the other woman's name
-        // and health in her colour, red when it is low.
-        if (netGame.solo())
-        {
-            const int seat = 1 - hudSeat(), hers = netGame.soloOther().health;
-            const int other = hers < 0 ? 0 : hers > 999 ? 999 : hers;
-            if (other != shownOther)
-            {
-                shownOther = other;
-                fillSheet(kOtherCell[0], kOtherCell[1], 64, 16, 0);
-                const FontView &font = touchCanvas.font(kFontSmall);
-                const bool outlined = font.ok() && font.header->outlined;
-                const Ink ink = outlined ? Ink{{0, 0, 14, 14}} : Ink{{0, 10, 12, 14}};
-                char line[16];
-                std::snprintf(line, sizeof(line), "%s %d", seat == 0 ? "Gina" : "Colette", other);
-                // (Wider than the 64 there are, as with the PlayStation 2's
-                // letters: each a pixel closer to the next, over the outline
-                // that isn't drawn, and the space narrower by what is left.)
-                const int over = textWidth(font, line) - 64;
-                int letters = -1; // (the last has none after it)
-                for (const char *c = line; *c != '\0'; ++c)
-                    letters += *c != ' ' ? 1 : 0;
-                const int space = over > letters ? std::min(over - letters, font.width(' ')) : 0;
-                int x = kOtherCell[0];
-                for (const char *c = line; *c != '\0'; ++c)
-                {
-                    const char one[2] = {*c, '\0'};
-                    drawText(sheet, font, x, kOtherCell[1], one, ink);
-                    x += font.width(static_cast<unsigned char>(*c)) - (*c == ' ' ? space : over > 0 ? 1 : 0);
-                }
-                ramp(kOtherBank, 8, other <= 25 ? kPainRed : decay::kSeatColour[seat]);
-            }
-            for (int k = 0; k < 2; ++k) // two of 32 by 16
-                sprite(32 + k, hudDs(kHud640LampY) + k * 32, hudDs(kHud640LampY), 1, 2, kOtherCell[0] + k * 32, kOtherCell[1],
-                       kOtherBank);
-        }
-#endif
         // The crosshair, for what is aimed (unless the COMMAND line's
         // crosshair 0 took it away).
 #if HLDS_WITH(OPFOR) || HLDS_WITH(HUNGER)

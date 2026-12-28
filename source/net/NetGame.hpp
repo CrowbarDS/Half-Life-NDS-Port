@@ -148,8 +148,6 @@ namespace hlrt
         /// The player is the other of the two from here on; false: not now.
         /// (Between two steps of the game.)
         bool soloSwitch();
-        /// The one who is not played: how she is.
-        const hldata::PlayerState &soloOther() const { return coop_->partner; }
 #else
         static constexpr bool solo() { return false; }
 #endif
