@@ -920,6 +920,62 @@ namespace
         fs::remove_all(root);
     }
 
+    /// Decay's smallest pictures have fewer colours, and are then the map's
+    /// own -- but not those of what the common archive shares: another
+    /// player's weapon, or a bolt in flight, was drawn white.
+    void testSharedPictures()
+    {
+        const char *valve = std::getenv("HLDS_VALVE_DIR");
+        const fs::path decay = valve != nullptr && *valve != '\0' ? fs::path(valve).parent_path() / "decay" : fs::path();
+        if (decay.empty() || !fs::exists(decay / "maps" / "dy_outro.bsp"))
+        {
+            std::printf("test_pack: no Decay beside HLDS_VALVE_DIR, its shared weapons were not packed\n");
+            return;
+        }
+        const fs::path root = fs::temp_directory_path() / "hlds_test_pack_shared";
+        fs::remove_all(root);
+        fs::create_directories(root / "card");
+        hlds::ConvertOptions options;
+        options.gameDir = decay;
+        options.cardRoot = root / "card";
+        hlds::Converter converter(options);
+        if (const std::string problem = converter.preflight(); !problem.empty())
+        {
+            std::printf("test_pack: Decay's shared weapons were not packed: %s\n", problem.c_str());
+            return;
+        }
+        std::string error;
+        check(converter.cookMaps({"dy_outro"}, nullptr, nullptr, nullptr, error) == 0, "dy_outro cooks");
+        std::vector<std::uint8_t> bytes;
+        std::vector<hlds::NpacMember> common;
+        check(hlds::readFile(hlds::Converter::dataDir(root / "card") / "decay" / "common.npac", bytes, error) &&
+                  hlds::readNpac(bytes, common, error),
+              "Decay's common archive reads");
+        int shapes = 0, pictures = 0;
+        for (const hlds::NpacMember &m : common)
+        {
+            ModelHeader header;
+            if (m.path.rfind("wpn/", 0) != 0 || m.path.find(".hmd") == std::string::npos || m.data.size() < sizeof(header))
+                continue;
+            std::memcpy(&header, m.data.data(), sizeof(header));
+            if (header.atlasWidth == 0)
+                continue;
+            ++shapes;
+            const std::string name = m.path.substr(4, m.path.find('.', 4) - 4);
+            ModelView model;
+            if (!model.open(m.data.data(), static_cast<std::uint32_t>(m.data.size())))
+                continue;
+            // (As the console names it: ModelCache::skinPath.)
+            const std::string skin = "wpn/" + modelSkinFile(name.c_str(), header.atlasWidth, header.atlasHeight,
+                                                            (header.flags & kModelSkinHalved) != 0, model.skinTag());
+            for (const hlds::NpacMember &other : common)
+                pictures += other.path == skin ? 1 : 0;
+        }
+        std::printf("test_pack: Decay shares %d weapons' models, %d with their picture\n", shapes, pictures);
+        check(shapes > 20 && pictures == shapes, "every shared weapon has its picture beside it");
+        fs::remove_all(root);
+    }
+
     /// c3a2d has some fifty models: at 512 colours each, its textures had no
     /// palette room even at their smallest. Its skins give up colours instead.
     void testCrowdedMap()
@@ -1244,6 +1300,7 @@ int main()
     testBoxRoom();
     testRealMap();
     testPakTier();
+    testSharedPictures();
     testCrowdedMap();
     testSkinsKept();
     testPaletteColours();

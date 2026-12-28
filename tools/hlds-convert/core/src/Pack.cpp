@@ -53,6 +53,14 @@ namespace hlds
             return view.skinSet->tag;
         }
 
+        /// The picture of a weapon every map shares, as the console asks for
+        /// it (ModelCache::skinPath): its tag and its half in the name.
+        std::string sharedSkinFile(const std::vector<std::uint8_t> &model, const hldata::ModelHeader &header, const char *name)
+        {
+            return hldata::modelSkinFile(name, header.atlasWidth, header.atlasHeight,
+                                         (header.flags & hldata::kModelSkinHalved) != 0, skinTagOf(model));
+        }
+
         /// The player model (EntityCook.hpp's kPlayerModelName).
         constexpr const char *kPlayerModel = "player";
 
@@ -1110,8 +1118,7 @@ namespace hlds
                 std::memcpy(&header, model.data.data(), sizeof(header));
                 if (header.atlasWidth != 0)
                 {
-                    const std::string skin =
-                        hldata::modelSkinFile(name, header.atlasWidth, header.atlasHeight, false, skinTagOf(model.data));
+                    const std::string skin = sharedSkinFile(model.data, header, name);
                     packing.add(stage / "mdl" / skin, "wpn/" + skin, true);
                 }
             }
@@ -1322,7 +1329,7 @@ namespace hlds
             std::memcpy(&header, weapons.members.back().data.data(), sizeof(header));
             if (header.atlasWidth != 0)
             {
-                const std::string skin = hldata::modelSkinFile(name, header.atlasWidth, header.atlasHeight);
+                const std::string skin = sharedSkinFile(weapons.members.back().data, header, name);
                 weapons.add(stage / "mdl" / skin, "wpn/" + skin, true, false);
             }
         }
@@ -1693,11 +1700,14 @@ namespace hlds
                     hldata::ModelHeader header;
                     std::memcpy(&header, packing.members.back().data.data(), sizeof(header));
                     if (header.atlasWidth != 0)
-                        skins.insert(hldata::modelSkinFile(name.c_str(), header.atlasWidth, header.atlasHeight));
+                        skins.insert(sharedSkinFile(packing.members.back().data, header, name.c_str()));
                 }
             }
             for (const std::string &skin : skins)
-                packing.add(stage / "mdl" / skin, "wpn/" + skin, true);
+            {
+                if (!packing.add(stage / "mdl" / skin, "wpn/" + skin, true))
+                    report.missingSkins.push_back(skin);
+            }
         }
         // The player model as the others see it in a match, with its skin in
         // 256 colours: what PROFILE turns on the top screen, in the player's

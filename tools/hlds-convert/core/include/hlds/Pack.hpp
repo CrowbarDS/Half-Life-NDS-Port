@@ -32,6 +32,8 @@ namespace hlds
         int compressed = 0;
         int missing = 0;            ///< named by the level, not in the stage
         int missingTextures = 0;    ///< ... of them, the world's textures
+        /// ... and the shared weapons' pictures (packCommon): drawn white.
+        std::vector<std::string> missingSkins;
         std::size_t rawBytes = 0;   ///< what the members come to
         std::size_t cardBytes = 0;  ///< the archive
         std::uint32_t indexBytes = 0; ///< what its index takes on the console (HlArchive.hpp)

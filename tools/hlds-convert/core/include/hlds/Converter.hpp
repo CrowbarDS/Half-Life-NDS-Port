@@ -28,6 +28,8 @@
 
 namespace hlds
 {
+    struct PackReport; // (Pack.hpp)
+
     /// `git describe` when it was built (cmake/Version.cmake).
     extern const char kConverterVersion[];
     /// How maps are cooked, by number: the installer cooks every map again
@@ -422,6 +424,8 @@ namespace hlds
         /// ... and the common archive's old members, which stand in for what
         /// the stage has not got, are let go once the stage has every map.
         void dropCommonOfOldAddon(const std::vector<std::string> &maps);
+        /// A warning, if the common archive lacks a shared weapon's picture.
+        void sayMissingSkins(const PackReport &report);
         /// The game's own icon on the card (GameIcon.hpp's gameIcon); none if
         /// it has none to use.
         void writeIcon();

@@ -3156,16 +3156,19 @@ namespace hlds
             {
                 if (!ok || model.atlas.width == 0)
                     continue;
-                encodeSkin(model.name, model.atlas, list == &models, false, model.skinTag);
+                // (A weapon the map has not is every map's, out of the common
+                // archive, which takes no map's own.)
+                const bool mapsOwn = list == &models && !model.lazy;
+                encodeSkin(model.name, model.atlas, mapsOwn, false, model.skinTag);
                 // (... and its half, where it comes in two sizes.)
                 if (model.halved)
-                    encodeSkin(model.name, model.half, list == &models, true, model.skinTag);
+                    encodeSkin(model.name, model.half, mapsOwn, true, model.skinTag);
                 // (... and its spare heads, where the map keeps room for them.)
                 if (model.spare.width != 0)
-                    encodeSkin(model.name, model.spare, list == &models, false, 0, true);
+                    encodeSkin(model.name, model.spare, mapsOwn, false, 0, true);
                 // (... and a DSi's, where a DS's is smaller.)
                 if (model.atlasDsi.width != 0)
-                    encodeSkin(model.name, model.atlasDsi, list == &models);
+                    encodeSkin(model.name, model.atlasDsi, mapsOwn);
             }
             // The sprites' atlases, likewise.
             for (const SpriteOut &one : sprites)
@@ -4525,6 +4528,16 @@ namespace hlds
         sayAddon(stageDir() / kCommonAddon, now);
     }
 
+    void Converter::sayMissingSkins(const PackReport &report)
+    {
+        if (!options_.textures || report.missingSkins.empty())
+            return;
+        std::string names;
+        for (const std::string &skin : report.missingSkins)
+            names += (names.empty() ? "" : ", ") + skin;
+        common_.warnings.push_back("weapons that will be drawn white, their pictures not in the stage: " + names);
+    }
+
     bool Converter::finishCard(std::string &error)
     {
         const auto say = [&](const char *what)
@@ -4542,6 +4555,7 @@ namespace hlds
             std::string why;
             if (!packCommon(stageDir(), cardDir(), options_.compress, report, why, &maps))
                 common_.warnings.push_back("the common archive was not made: " + why);
+            sayMissingSkins(report);
         }
         say("Packing the maps for Download Play");
         if (options_.game == hldata::kGameDecay)
@@ -4573,6 +4587,7 @@ namespace hlds
         dropCommonOfOldAddon(onCard);
         if (!packCommon(stageDir(), cardDir(), options_.compress, commonReport, why, &onCard))
             common_.warnings.push_back("the common archive was not made: " + why);
+        sayMissingSkins(commonReport);
         std::vector<std::string> names;
         std::error_code ec;
         for (auto it = fs::directory_iterator(stageDir() / "maps", ec);
