@@ -145,6 +145,14 @@ Milestone 11, "levels of detail".
   pixel, and on a floor seen aslant a pixel is worth far more depth than
   their gap (of1a4's slime, 2 units over its floor: stripes of floor
   from some 200 units away).
+  A thin sheet nothing stands on (a brush at most 4 units thick: a pool of
+  oil, wet floor, paper, a sign on a wall) had the same trouble with what
+  it lies on: each of its surfaces is drawn nearer the eye by the depth of
+  one pixel at its farthest point, less the gap there is (`sheetPull`; two
+  pixels under the lamp, whose light on the floor is drawn nearer by one).
+  What stands on it is hidden no higher than that pixel (ba_yard2's oil
+  and ba_canal1's wet floor, whole in melonDS). A guest's program has no
+  room for it.
   The hardware does not draw a quad as two triangles, nor blend it from
   corner to corner: it walks the polygon's left and right sides down the
   screen and blends along each line between them. A triangle, or a quad

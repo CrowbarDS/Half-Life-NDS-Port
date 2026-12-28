@@ -22,6 +22,7 @@
 #include "HlGxBounds.hpp"
 #include "HlLamp.hpp"
 #include "HlLampGrid.hpp"
+#include "HlMarkPlan.hpp"
 #include "HlLampCheck.hpp"
 #include "HlLampPatch.hpp"
 #include "HlNightVision.hpp"
@@ -578,6 +579,50 @@ namespace hlrt
     }
 #endif
 
+    namespace
+    {
+        /// The way a brush that is a sheet (kSheetThick) is thin: 0 to 2, x
+        /// to z; -1 for any other brush, or one turned from how it was built.
+        /// (None in a program sent to a guest: it has no room for this.)
+#ifdef HLDS_CHILD
+        constexpr int sheetAxis(const Brush &, bool) { return -1; }
+        constexpr int sheetSurfacePull(const Brush &, int, const Surface &, std::uint8_t, const fx *, fx) { return 0; }
+#else
+        int sheetAxis(const Brush &brush, bool turned)
+        {
+            if (turned || (brush.flags & (kBrushSolid | kBrushHasPivot)) != 0)
+                return -1;
+            for (int a = 0; a < 3; ++a)
+            {
+                if (brush.maxs[a] - brush.mins[a] <= kSheetThick)
+                    return a;
+            }
+            return -1;
+        }
+
+        /// How much nearer the eye `surface` of such a brush is drawn
+        /// (sheetPull); 0 for its sides. `eye`: in the brush's own space,
+        /// `side` off the surface's plane. Under the lamp two pixels: the
+        /// light on the floor below is drawn nearer by one (lampPull).
+        int sheetSurfacePull(const Brush &brush, int axis, const Surface &surface, std::uint8_t type, const fx *eye,
+                             fx side)
+        {
+            if (type != axis)
+                return 0;
+            std::int32_t most = 0, sum = 0;
+            for (int a = 0; a < 3; ++a)
+            {
+                std::int32_t d = surface.center[a] - fxToInt(eye[a]);
+                d = d < 0 ? -d : d;
+                most = d > most ? d : most;
+                sum += d;
+            }
+            return sheetPull(side < 0 ? -side : side, most + ((sum - most) >> 1) + surface.radius,
+                             brush.maxs[axis] - brush.mins[axis], game.lampLit ? 2 : 1);
+        }
+#endif
+    } // namespace
+
     bool WorldDraw::drawBrush(std::uint32_t index, int polygonId)
     {
         const std::uint8_t look =
@@ -685,6 +730,7 @@ namespace hlrt
         const fx slid = brushState_ != nullptr ? brushState_[index].scroll : 0;
         bool sliding = false;
         bool cutShort = false;
+        const int thin = sheetAxis(brush, turned);
         std::uint32_t bound = 0xFFFFFFFEu;
         const Surface *surface = view.surfaces + model.firstSurface;
         for (int n = model.surfaceCount; n > 0; --n, ++surface)
@@ -739,8 +785,11 @@ namespace hlrt
             std::uint16_t overWords = 0;
             const std::uint32_t *over =
                 solid ? level.overlayOf(static_cast<std::uint32_t>(surface - view.surfaces), overWords) : nullptr;
-            if (over != nullptr)
-                projectionPull(-kUnderPush);
+            // (A sheet: nearer than what it lies on. sheetPull.)
+            const int nearer =
+                thin >= 0 ? sheetSurfacePull(brush, thin, *surface, view.planeTypes[planeIndex], eye, side) : 0;
+            if (over != nullptr || nearer != 0)
+                projectionPull(over != nullptr ? nearer - kUnderPush : nearer);
             // (Its water's run, rippling, instead of its own: HlRipple.hpp.)
             const WaterGxSurface *wave = nullptr;
             const WaterGxPoint *wavePoints = nullptr;
@@ -760,11 +809,16 @@ namespace hlrt
                 for (int k = surface->gxWords; k > 0; --k)
                     GFX_FIFO = *word++;
             }
+            if (over != nullptr || nearer != 0)
+                projectionBack();
             if (over != nullptr)
             {
-                projectionBack();
+                if (nearer != 0)
+                    projectionPull(nearer);
                 for (int k = overWords; k > 0; --k)
                     GFX_FIFO = *over++;
+                if (nearer != 0)
+                    projectionBack();
             }
             stats_.polygons += surface->polygons;
             stats_.vertices += surface->vertices;
@@ -1454,9 +1508,10 @@ namespace hlrt
         // One surface, in a space where the light is at `at` and the eye at
         // `eye` (Q12 units); `was`: the light was on it the pass before;
         // `brush`: a brush's (kLampBrushPull); `grate`: a grate's brush, its
-        // light kept for after it (LampLater), or -1.
+        // light kept for after it (LampLater), or -1; `sheet`: the sheet it
+        // is a surface of, or null, drawn nearer itself by sheetSurfacePull.
         auto lightSurface = [&](const Surface &surface, const fx *at, const fx *eye, bool switched, bool was,
-                                bool brush, int grate)
+                                bool brush, int grate, const Brush *sheet)
         {
             const std::uint32_t dark = kTextureSky | kTextureLiquid | (grate >= 0 ? kTextureScroll : 0);
             if (surface.texture == kNoTexture || (view.textures[surface.texture].flags & dark))
@@ -1538,7 +1593,9 @@ namespace hlrt
             const LampPlane lampPlane{{plane.normal[0], plane.normal[1], plane.normal[2]}, plane.dist};
             LampGridCounts made;
             ++counts.surfaces;
-            const std::int32_t pull = lampcheck::pull(lampPull(cosine) + (brush ? kLampBrushPull : 0));
+            const std::int32_t pull = lampcheck::pull(
+                lampPull(cosine) + (brush ? kLampBrushPull : 0) +
+                (sheet != nullptr ? sheetSurfacePull(*sheet, sheetAxis(*sheet, false), surface, type, eye, side) : 0));
             projectionPull(pull);
             const std::uint32_t *stream = over != nullptr ? over : level.gxAt(surface);
             const int streamWords = over != nullptr ? overWords : surface.gxWords;
@@ -1875,7 +1932,7 @@ namespace hlrt
             const int surfacesBefore = counts.surfaces;
             if (nearBrush[i] < 0)
             {
-                lightSurface(surface, game.lampAt, camera.pos, false, nearWas[i], false, -1);
+                lightSurface(surface, game.lampAt, camera.pos, false, nearWas[i], false, -1, nullptr);
 #ifdef HLDS_PROFILE
                 churnAfter(nearIndex[i], surfacesBefore);
 #endif
@@ -1913,7 +1970,8 @@ namespace hlrt
             if (belt)
                 slideBelt(view.textures[surface.texture], brushState_[index].scroll);
             lightSurface(surface, at, eye, brushState_ != nullptr && brushState_[index].frame != 0, nearWas[i], true,
-                         grate ? static_cast<int>(index) : -1);
+                         grate ? static_cast<int>(index) : -1,
+                         sheetAxis(view.brushes[index], turned) >= 0 ? &view.brushes[index] : nullptr);
             if (belt)
                 sway();
             brushLit += counts.surfaces - surfacesBefore;

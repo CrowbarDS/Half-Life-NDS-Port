@@ -90,6 +90,33 @@ namespace hldata
         return pull < 16 ? 16 : (pull > 2048 ? 2048 : pull);
     }
 
+    /// A sheet: a brush no thicker than this (whole units) that nothing
+    /// stands on or is stopped by -- a pool of oil on a floor, paper, a
+    /// sign on a wall -- so what it lies on is just under it.
+    inline constexpr int kSheetThick = 4;
+    /// How much nearer the eye (of 4096) a sheet's surface is drawn: `front`
+    /// the eye is off its plane (Q12 units, above 0), `far` its farthest
+    /// point from the eye and `thick` the sheet's own thickness (whole
+    /// units). A pixel there spans about far / 128 / front of the way in
+    /// depth, and the hardware puts each corner on a whole pixel: far off
+    /// and at a low angle that is more than the unit or two between the
+    /// sheet and its floor, and the floor shows through it in patches
+    /// (ba_yard2's oil, ba_canal1's wet floor). So: `pixels` of them, less
+    /// the gap there is, and 8/4096 a pixel for the rounding. What stands
+    /// on it is hidden no higher than pixels * far / 128 units.
+    inline int sheetPull(fx front, int far, int thick, int pixels)
+    {
+        const int rounding = 8 * pixels;
+        const int most = far > 4096 ? 4096 : far;
+        const int need = pixels * most / 8 - thick * 16; // sixteenths of a unit
+        if (need <= 0)
+            return rounding;
+        // (need / 16 over front / 4096, of 4096: within 32 bits, need being
+        // at most 1024.)
+        const int pull = front > kFxOne / 2 ? (need << 20) / front : 1024;
+        return pull + rounding > 1024 ? 1024 : pull + rounding;
+    }
+
     /// A mark facing the eye, in range and in the view: what the choice
     /// needs to know of it.
     struct MarkCandidate

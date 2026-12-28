@@ -1656,8 +1656,41 @@ void testBreakGibs(const char *dir)
     g.modelViews[static_cast<std::size_t>(crate)] = kept;
 }
 
+namespace
+{
+    /// A sheet on a floor (sheetPull): over it by the depth of its pixels
+    /// wherever it is seen from, and no nearer than that and the rounding.
+    void testSheetPull()
+    {
+        bool over = true, near = true;
+        for (const int up : {16, 28, 64, 128, 300})
+        {
+            for (int far = up; far <= up * 30 && far <= 4096; far += 8)
+            {
+                for (const int thick : {1, 2, 4})
+                {
+                    for (const int pixels : {1, 2})
+                    {
+                        // (In units of height at the sheet, times 4096 * 128.)
+                        const int pull = sheetPull(fxFromInt(up), far, thick, pixels);
+                        const std::int64_t lift = std::int64_t{pull} * up * 128;
+                        const std::int64_t pixel = std::int64_t{pixels} * far * 4096;
+                        over = over && (pull == 1024 || lift + std::int64_t{thick} * 4096 * 128 >= pixel);
+                        near = near && lift <= pixel + std::int64_t{8} * pixels * up * 128;
+                    }
+                }
+            }
+        }
+        check(over, "a sheet is over its floor by a pixel's depth, from any height and as far as 30 times it");
+        check(near, "... and hides no more of what stands on it than that");
+        check(sheetPull(0, 4096, 1, 2) == 1024 && sheetPull(fxFromInt(64), 1 << 20, 1, 2) == 1024,
+              "a sheet seen edge-on, or from anywhere, is pulled a quarter of the way at most");
+    }
+} // namespace
+
 int main()
 {
+    testSheetPull();
     testVisitorClips();
     testWayBack();
     testBreakGibNeeds();
