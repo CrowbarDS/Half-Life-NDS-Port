@@ -107,6 +107,16 @@ extern "C" std::uint32_t hlHwSqrt64(std::uint64_t value) __attribute__((const));
 #endif
 #define HL_COLD inline HL_COLD_CODE
 #endif
+// HL_COLD_FAMILY: HL_COLD_CODE in the Download Play child, which is short of
+// main memory; ARM in a family's library, which may have no Thumb code (its
+// loader cannot aim the linker's stubs for it: tools/arm9-report.sh).
+#ifndef HL_COLD_FAMILY
+#ifdef HLDS_CHILD
+#define HL_COLD_FAMILY HL_COLD_CODE
+#else
+#define HL_COLD_FAMILY
+#endif
+#endif
 
 namespace hldata
 {

@@ -53,7 +53,7 @@ namespace hldata
     /// How a player looking along `yaw` falls, by where the blow landed
     /// (`group`: its hit group, 0 none) and where it came from: away from
     /// it, if it came from within some 70 degrees of ahead or of behind.
-    HL_COLD_CODE [[gnu::noinline]] inline std::uint8_t netDeathOf(const PlayerState &player, std::uint16_t yaw, int group)
+    HL_COLD_FAMILY [[gnu::noinline]] inline std::uint8_t netDeathOf(const PlayerState &player, std::uint16_t yaw, int group)
     {
         if (group == 1)
             return kDeathHead;
@@ -82,9 +82,9 @@ namespace hldata
     /// `ms` more of it, for `actor`, already where they are: `pose` is what
     /// they were doing (kPose*; 0: they were not there), and is brought up to
     /// what they do now.
-    HL_COLD_CODE [[gnu::noinline]] inline void netBodyStep(const ActorWorld &a, const MoveWorld *world, ActorState &actor,
-                                                           NetBody &body, std::uint8_t &pose, const NetPlayer &heard,
-                                                           int ms)
+    HL_COLD_FAMILY [[gnu::noinline]] inline void netBodyStep(const ActorWorld &a, const MoveWorld *world, ActorState &actor,
+                                                             NetBody &body, std::uint8_t &pose, const NetPlayer &heard,
+                                                             int ms)
     {
         const bool alive = (heard.flags & kNetAlive) != 0;
         const bool crouched = (heard.flags & kNetCrouched) != 0;
