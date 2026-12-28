@@ -548,7 +548,9 @@ Milestone 11, "levels of detail".
   (`slot0.sav`, `slot1.sav`) are not read.
 - Models: the game's studio models, cooked to a DS format (one skin texture a
   model, animation as keys) and skinned by the hardware's matrix stack, at
-  several levels of detail (below).
+  several levels of detail (below). A bone's place is a 16-bit number, in
+  64ths of a unit, which reaches 512 units; a clip that carries a bone
+  further (a body thrown down a shaft) has its places in a coarser unit.
   Scientists, guards and props stand and animate in the maps; scripted
   sequences play (an actor goes to its mark as soon as a script takes it,
   waits there, acts when told, and what waits on it happens when it is

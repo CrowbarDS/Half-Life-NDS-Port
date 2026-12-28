@@ -102,9 +102,12 @@ namespace hldata
     inline constexpr std::uint32_t kModelSkinPaletteBytes = 512 * 2;
     /// Vertex units to the Half-Life unit, before `vertexShift`.
     inline constexpr int kModelVertexShift = 7; // 128
-    /// Key rotations are quaternions in Q14; key places are units in Q6.
+    /// Key rotations are quaternions in Q14; key places are units in Q6, or
+    /// coarser by a track's posCoarse, up to this many bits: a place is 16
+    /// bits, which in Q6 is no further than 512 units.
     inline constexpr int kModelQuatShift = 14;
     inline constexpr int kModelPosShift = 6;
+    inline constexpr int kModelPosCoarsest = 6;
 
     struct ModelHeader
     {
@@ -346,11 +349,16 @@ namespace hldata
         std::uint16_t rotCount;
         std::uint16_t rotStep;
         std::uint16_t posCount;
-        std::uint16_t posStep;
+        std::uint8_t posStep;
+        /// How many bits coarser than Q6 its places are: 0 for nearly every
+        /// track, more for one that goes further than 512 units (a body
+        /// thrown down ba_canal2's shaft falls 1,725).
+        std::uint8_t posCoarse;
     };
 
-    /// Three numbers: a place in Q6 units, or the x y z of a unit quaternion
-    /// in Q14 whose w is not negative (and so need not be stored).
+    /// Three numbers: a place in Q6 units (coarser by its track's
+    /// posCoarse), or the x y z of a unit quaternion in Q14 whose w is not
+    /// negative (and so need not be stored).
     struct ModelKey
     {
         std::int16_t v[3];
@@ -712,7 +720,7 @@ namespace hldata
             for (std::uint32_t i = 0; i < h->trackCount; ++i)
             {
                 if (t[i].rotCount == 0 || t[i].rotStep == 0 || t[i].posCount == 0 ||
-                    t[i].posStep == 0 ||
+                    t[i].posStep == 0 || t[i].posCoarse > kModelPosCoarsest ||
                     static_cast<std::uint64_t>(t[i].firstRot) + t[i].rotCount > h->keyCount ||
                     static_cast<std::uint64_t>(t[i].firstPos) + t[i].posCount > h->keyCount)
                     return false;

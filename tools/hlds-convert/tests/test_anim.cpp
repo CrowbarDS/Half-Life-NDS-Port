@@ -624,10 +624,41 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    /// A track whose places are coarser than Q6: each read back where it
+    /// is, between two keys and at the last.
+    void testFarPlaces()
+    {
+        const ModelKey keys[] = {{{0, 0, 0}}, {{0, 0, 0}}, {{160, -80, -27600}}};
+        ModelTrack track{};
+        track.rotCount = 1;
+        track.rotStep = 1;
+        track.firstPos = 1;
+        track.posCount = 2;
+        track.posStep = 16;
+        track.posCoarse = 2; // (1/16 unit: -27600 is 1,725 units down)
+        bool right = true;
+        for (const int along : {0, 8, 16})
+        {
+            hldata::detail::KeySpans spans;
+            spans.frame = static_cast<std::uint32_t>(along) << 8;
+            spans.lastFrame = 16;
+            std::int32_t quat[4];
+            fx pos[3];
+            hldata::detail::sampleTrack(track, keys, spans, quat, pos);
+            right = right && pos[0] == fxFromInt(10) * along / 16 && pos[1] == fxFromInt(-5) * along / 16 &&
+                    pos[2] == fxFromInt(-1725) * (along / 8) / 2;
+        }
+        check(right, "a place further than 512 units is read where it is");
+    }
+} // namespace
+
 int main()
 {
     testHues();
     testClipTime();
+    testFarPlaces();
     const char *dir = std::getenv("HLDS_VALVE_DIR");
     if (dir == nullptr || *dir == '\0')
     {
@@ -654,6 +685,16 @@ int main()
     checkModel(dir, "zombie.mdl", {"idle1", "walk"});
     checkAimBlend(dir);
     checkModel(dir, "forklift.mdl", {"idle2", "drive"});
+    // Clips that go further from the model's origin than a place in Q6 can
+    // say (512 units): the falls, the flights and the grabs.
+    checkModel(dir, "scientist.mdl", {"c1a0_catwalk", "fall_elevator", "tentacle_grab"});
+    checkModel(dir, "forklift.mdl", {"patha", "pathb"});
+    checkModel(dir, "tentacle2.mdl", {"Engine_death1", "Engine_death2", "Pit_Idle", "tentacle_grab"});
+    if (std::FILE *otis = std::fopen((std::string(dir) + "/../bshift/models/otis.mdl").c_str(), "rb"))
+    {
+        std::fclose(otis);
+        checkModel(std::string(dir) + "/../bshift", "otis.mdl", {"otis_dumped", "otis_dumped_idle"});
+    }
     // The mouths of those who talk (the game's controller 4): a turn about
     // the parent's z for the scientist and the guard, about the bone's own x
     // for the man in the suit.

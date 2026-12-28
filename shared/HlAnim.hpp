@@ -220,10 +220,11 @@ namespace hldata
             }
 
             const ModelKey *place = keys + track.firstPos;
+            const int up = kFxShift - kModelPosShift + track.posCoarse;
             if (track.posCount == 1)
             {
                 for (int i = 0; i < 3; ++i)
-                    pos[i] = static_cast<fx>(place->v[i]) << (kFxShift - kModelPosShift);
+                    pos[i] = static_cast<fx>(place->v[i]) << up;
                 return;
             }
             std::int32_t s;
@@ -232,7 +233,7 @@ namespace hldata
             {
                 const std::int32_t p =
                     place[index].v[i] + (((place[index + 1].v[i] - place[index].v[i]) * s) >> 12);
-                pos[i] = static_cast<fx>(p) << (kFxShift - kModelPosShift);
+                pos[i] = static_cast<fx>(p) << up;
             }
         }
 

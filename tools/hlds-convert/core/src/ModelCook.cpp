@@ -798,12 +798,28 @@ namespace hlds
             return key;
         }
 
-        ModelKey posKey(const BoneFrame &frame)
+        /// How many bits coarser than Q6 a bone's places must be to fit 16
+        /// bits, all of the clip's: 0 within 512 units.
+        int posCoarseness(const std::vector<BoneFrame> &frames)
+        {
+            double most = 0;
+            for (const BoneFrame &frame : frames)
+            {
+                for (int i = 0; i < 3; ++i)
+                    most = std::max(most, std::fabs(frame.pos[i]));
+            }
+            int coarse = 0;
+            while (coarse < kModelPosCoarsest && most * (1 << (kModelPosShift - coarse)) > 32767)
+                ++coarse;
+            return coarse;
+        }
+
+        ModelKey posKey(const BoneFrame &frame, int coarse)
         {
             ModelKey key{};
             for (int i = 0; i < 3; ++i)
                 key.v[i] = static_cast<std::int16_t>(
-                    std::clamp(std::lround(frame.pos[i] * (1 << kModelPosShift)), -32768L, 32767L));
+                    std::clamp(std::lround(frame.pos[i] * (1 << (kModelPosShift - coarse))), -32768L, 32767L));
             return key;
         }
 
@@ -2063,16 +2079,18 @@ namespace hlds
                     track.rotCount = static_cast<std::uint16_t>(out.keys.size() - track.firstRot);
                     const int posStep = chooseStep(false);
                     track.firstPos = static_cast<std::uint32_t>(out.keys.size());
-                    track.posStep = static_cast<std::uint16_t>(std::max(1, posStep));
+                    track.posStep = static_cast<std::uint8_t>(std::max(1, posStep));
+                    const int coarse = posCoarseness(frames);
+                    track.posCoarse = static_cast<std::uint8_t>(coarse);
                     if (posStep == 0)
                     {
-                        out.keys.push_back(posKey(frames[0]));
+                        out.keys.push_back(posKey(frames[0], coarse));
                     }
                     else
                     {
                         for (int f = 0; f < last; f += posStep)
-                            out.keys.push_back(posKey(frames[f]));
-                        out.keys.push_back(posKey(frames[last]));
+                            out.keys.push_back(posKey(frames[f], coarse));
+                        out.keys.push_back(posKey(frames[last], coarse));
                     }
                     track.posCount = static_cast<std::uint16_t>(out.keys.size() - track.firstPos);
                     out.tracks.push_back(track);
