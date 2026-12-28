@@ -2887,6 +2887,14 @@ namespace hlds
                     if (n == static_cast<std::size_t>(hldata::CommonSprite::ShellChrome) && airMap)
                         one.cell = 32;
                 }
+                // (A beam whose colour takes all the light out of its picture:
+                // the game's shows nothing, so it has none here.)
+                for (hldata::LogicRecord &record : level.logic)
+                {
+                    if (record.kind == static_cast<std::uint8_t>(hldata::LogicKind::Beam) && record.extra[0] == n &&
+                        tintedLight(one.spr, record.extra[2] & 0x7FFF) < kLeastLight)
+                        record.extra[0] = hldata::kNoSprite;
+                }
                 one.sourceHash = hldata::crc32(source.data(), static_cast<std::uint32_t>(source.size()));
                 if (!cookSprite(one.spr, one.cell, one.frames, level.spriteLights[n], one.cooked, why))
                     continue;

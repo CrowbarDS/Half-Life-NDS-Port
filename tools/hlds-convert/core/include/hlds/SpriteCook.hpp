@@ -58,6 +58,15 @@ namespace hlds
     /// One frame as the DS will blend it: colour, and how solid.
     RgbaImage spriteFrameImage(const SprFile &spr, int frame, bool light);
 
+    /// The most light (0..255) the picture adds anywhere when tinted
+    /// `colour` (15-bit, as a LogicRecord's extra[2] has it). The game adds a
+    /// tinted beam to what is behind it; the DS covers what is behind it, so
+    /// one that adds nothing (a red picture tinted blue-green) would show as
+    /// a black smear.
+    int tintedLight(const SprFile &spr, std::uint16_t colour);
+    /// ... under this, it is not there to be seen: such a beam is not drawn.
+    inline constexpr int kLeastLight = 16;
+
     /// The name a sprite's files go by: its file's, lower-case, no folder or
     /// extension, cut to what a SpriteRef holds ("sprites/Flare1.spr" ->
     /// "flare1").

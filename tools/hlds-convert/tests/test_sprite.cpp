@@ -232,6 +232,25 @@ namespace
               "a sign's sprite is named for its picture");
     }
 
+    /// A beam's colour against its picture's: a red picture tinted
+    /// blue-green adds no light, and is not to be drawn.
+    void testTinted()
+    {
+        SprFile spr;
+        spr.width = spr.height = 2;
+        spr.palette.resize(256, {0, 0, 0});
+        spr.palette[1] = {255, 8, 8};
+        spr.palette[2] = {0, 255, 0}; // (in no pixel: it does not count)
+        SprFrame frame;
+        frame.width = frame.height = 2;
+        frame.pixels = {0, 1, 1, 0};
+        spr.frames.push_back(frame);
+        const std::uint16_t cyan = 22 << 5 | 22 << 10, red = 22;
+        check(tintedLight(spr, cyan) < kLeastLight, "tint: blue-green takes a red picture's light");
+        check(tintedLight(spr, red) == 255 * 22 / 31, "tint: red keeps it");
+        check(tintedLight(spr, 0x7FFF) == 255, "tint: white leaves it whole");
+    }
+
     /// The engine's glow rule: the size kept on the screen (dist / 200 of
     /// itself), the brightness 19000 / dist^2, between 0.05 and all.
     void testFalloff()
@@ -360,6 +379,7 @@ namespace
 int main()
 {
     testMade();
+    testTinted();
     testFalloff();
     testFormats();
     const char *dir = std::getenv("HLDS_VALVE_DIR");

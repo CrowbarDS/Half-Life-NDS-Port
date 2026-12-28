@@ -328,6 +328,20 @@ namespace hlds
         return true;
     }
 
+    int tintedLight(const SprFile &spr, std::uint16_t colour)
+    {
+        int most = 0;
+        for (const SprFrame &frame : spr.frames)
+        {
+            for (const std::uint8_t i : frame.pixels)
+            {
+                for (int c = 0; c < 3; ++c)
+                    most = std::max(most, spr.palette[i][c] * ((colour >> (c * 5)) & 31) / 31);
+            }
+        }
+        return most;
+    }
+
     bool parseSpriteFormat(const std::string &text, SpriteFormat &out)
     {
         std::string lower = text;

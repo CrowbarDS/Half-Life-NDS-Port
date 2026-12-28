@@ -872,7 +872,10 @@ Milestone 11, "levels of detail".
   times, moving on at its `TextureScroll` -- tenths of a picture a second,
   as They Hunger's rain falls -- each picture a quad of its own, as the
   sprites' sheet cannot repeat a cell; one whose noise throws it by less
-  than half a unit is a straight one; one that burns, burns the first thing
+  than half a unit is a straight one; one whose colour takes all the light
+  out of its picture -- c1a0a's and c1a0b's, a red picture tinted blue-green
+  or blue -- adds nothing in the game, where it would cover what is behind it
+  with black here, so the converter leaves it without a picture; one that burns, burns the first thing
   in its way -- the player, a monster, something that breaks -- so c1a1's
   lasers cut through its computers and set off what they fire. An
   `env_laser` stops there, with sparks all the while if the map asks for
