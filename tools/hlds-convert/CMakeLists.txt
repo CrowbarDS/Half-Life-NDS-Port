@@ -69,8 +69,13 @@ add_library(hlds_convert_core STATIC
     core/src/ViewModelTrim.cpp
     core/src/NodGraph.cpp
     core/src/NpacWriter.cpp
+    core/src/Inflate.cpp
     core/src/Pack.cpp
     core/src/PakFile.cpp
+    core/src/Ps2Disc.cpp
+    core/src/Ps2Map.cpp
+    core/src/Ps2Model.cpp
+    core/src/Ps2Picture.cpp
     core/src/MapStats.cpp
     core/src/MarkPieces.cpp
     core/src/Materials.cpp
@@ -313,6 +318,7 @@ if(HLDS_BUILD_TESTS)
             test_solo
             test_games
             test_pak
+        test_ps2
         test_aimmarks)
         add_executable(${test_name} tests/${test_name}.cpp)
         target_compile_options(${test_name} PRIVATE ${HLDS_TEST_OPTIMISE})

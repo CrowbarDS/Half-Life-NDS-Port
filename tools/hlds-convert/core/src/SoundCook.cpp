@@ -720,4 +720,43 @@ namespace hlds
         }
         return true;
     }
+
+    bool decodeVag(const std::vector<std::uint8_t> &bytes, WavData &out, std::string &error)
+    {
+        constexpr std::size_t kFrame = 16;
+        constexpr int kRate = 44100, kLastFrame = 7;
+        // What a sample is guessed from the two before it, in 64ths.
+        constexpr int kGuess[5][2] = {{0, 0}, {60, 0}, {115, -52}, {98, -55}, {122, -60}};
+        out = WavData();
+        int before[2] = {0, 0};
+        for (std::size_t at = kFrame; at + kFrame <= bytes.size() && bytes[at + 1] != kLastFrame; at += kFrame)
+        {
+            const int shift = bytes[at] & 15, guess = bytes[at] >> 4;
+            if (guess > 4 || shift > 12)
+            {
+                error = "not music of the disc's";
+                out = WavData();
+                return false;
+            }
+            for (std::size_t b = 2; b < kFrame; ++b)
+            {
+                for (const int four : {bytes[at + b] & 15, bytes[at + b] >> 4})
+                {
+                    const int step = ((four ^ 8) - 8) * 4096 >> shift;
+                    const int value = std::clamp(step + ((before[0] * kGuess[guess][0] + before[1] * kGuess[guess][1] + 32) >> 6),
+                                                 -32768, 32767);
+                    before[1] = before[0];
+                    before[0] = value;
+                    out.samples.push_back(static_cast<std::int16_t>(value));
+                }
+            }
+        }
+        if (out.samples.empty())
+        {
+            error = "not music of the disc's";
+            return false;
+        }
+        out.rate = kRate;
+        return true;
+    }
 } // namespace hlds

@@ -217,7 +217,8 @@ namespace hldstest
                 both16(r.data() + 28, 1);
                 r[32] = static_cast<std::uint8_t>(name.size());
                 std::memcpy(r.data() + 33, name.data(), name.size());
-                std::memcpy(r.data() + areaAt, area.data(), area.size());
+                if (!area.empty())
+                    std::memcpy(r.data() + areaAt, area.data(), area.size());
                 return r;
             }
 
