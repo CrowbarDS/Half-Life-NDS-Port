@@ -3,6 +3,7 @@
 
 #include "render/HudDraw.hpp"
 #include "audio/Sound.hpp"
+#include <algorithm>
 #include <cstring>
 #include <cstdlib>
 #include <cstdio>
@@ -1813,7 +1814,21 @@ namespace hlrt
                 const Ink ink = outlined ? Ink{{0, 0, 14, 14}} : Ink{{0, 10, 12, 14}};
                 char line[16];
                 std::snprintf(line, sizeof(line), "%s %d", seat == 0 ? "Gina" : "Colette", other);
-                drawText(sheet, font, kOtherCell[0], kOtherCell[1], line, ink);
+                // (Wider than the 64 there are, as with the PlayStation 2's
+                // letters: each a pixel closer to the next, over the outline
+                // that isn't drawn, and the space narrower by what is left.)
+                const int over = textWidth(font, line) - 64;
+                int letters = -1; // (the last has none after it)
+                for (const char *c = line; *c != '\0'; ++c)
+                    letters += *c != ' ' ? 1 : 0;
+                const int space = over > letters ? std::min(over - letters, font.width(' ')) : 0;
+                int x = kOtherCell[0];
+                for (const char *c = line; *c != '\0'; ++c)
+                {
+                    const char one[2] = {*c, '\0'};
+                    drawText(sheet, font, x, kOtherCell[1], one, ink);
+                    x += font.width(static_cast<unsigned char>(*c)) - (*c == ' ' ? space : over > 0 ? 1 : 0);
+                }
                 ramp(kOtherBank, 8, other <= 25 ? kPainRed : decay::kSeatColour[seat]);
             }
             for (int k = 0; k < 2; ++k) // two of 32 by 16

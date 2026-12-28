@@ -119,8 +119,9 @@ namespace hldata
             {
                 at.menu = {0, 0, 44, kTouchBarHeight};
                 at.walk = {46, 0, 44, kTouchBarHeight};
-                at.use = {92, 0, 50, kTouchBarHeight};
-                at.spray = {144, 0, 46, kTouchBarHeight};
+                // (SWITCH is the widest word there: 47 in the PlayStation 2's letters.)
+                at.use = {92, 0, 42, kTouchBarHeight};
+                at.spray = {136, 0, 54, kTouchBarHeight};
             }
         }
         else if (!jumpWalks)
