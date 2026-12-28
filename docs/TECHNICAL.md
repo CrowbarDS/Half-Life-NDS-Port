@@ -3615,6 +3615,29 @@ lines of a second and what is done then: a name the host's map is told of,
 `@ x y z yaw pitch` to be put there, `god`, or `attack`/`attack2` and how many
 tenths of a second that trigger is held.
 
+## USE brackets and Lock-On
+
+Two aids of the PlayStation 2 version, in OPTIONS. Until they are chosen they
+are on in Decay and in Half-Life made from the disc, and off in the rest
+(`aidOn`, `HlSettings.hpp`). A console sent the game by Download Play has
+neither.
+
+The brackets are round what a press of USE would take, asked of the same
+functions the press goes by (`useMark`, `HlAimMarks.hpp`), eight times a
+second; where its box is, is worked out each frame.
+
+Lock-On holds the view on an enemy while its button is held. Whom it takes is
+autoaim's choice (`aimNearest`) in a cone nearly as wide as the picture, and it
+works on HARD. It lets go of one who dies, or is out of sight for half a second,
+and takes nobody else until the button is pressed again. It is for playing
+alone and for Decay's missions, not for matches. Alone, LOCK is on the touch
+screen where a match has SPRAY; in Decay played by one, SWITCH has that place,
+and LOCK needs a button chosen under CONTROLS.
+
+Both are drawn as sprites of the display (`AimMarks`), four corners each, with
+no polygon spent. Opposing Force's Capture the Flag has them off, as it uses
+their place on the sheet.
+
 ## Not yet
 
 A roach measures the one light that changes most over its floor --

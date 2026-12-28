@@ -29,7 +29,11 @@ namespace hldata
             HL_FULL_RODATA static const char kTouch[kActionCount][16] = {
                 "TOUCH FORWARD", "TOUCH BACK", "TOUCH LEFT", "TOUCH RIGHT", "TOUCH FIRE", "TOUCH ALT FIRE",
                 "TOUCH JUMP",    "TOUCH DUCK", "TOUCH RELOAD", "TOUCH USE", "TOUCH NEXT", "TOUCH BEFORE",
-                "TOUCH LIGHT",   "TOUCH WALK", "TOUCH LOOK UP", "TOUCH LOOK DOWN", "TOUCH TURN", "TOUCH TURN"};
+                "TOUCH LIGHT",   "TOUCH WALK", "TOUCH LOOK UP", "TOUCH LOOK DOWN", "TOUCH TURN", "TOUCH TURN",
+#ifndef HLDS_CHILD
+                "", "", "TOUCH LOCK"
+#endif
+            };
             std::uint16_t keys[kActionCount];
             keysOf(set, keys);
 #if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
@@ -112,6 +116,9 @@ namespace hldata
             {"FLASHLIGHT KEY", kActionLamp, -1},
             {"BACKWARD KEY", kActionBack, -1},
             {"FORWARD KEY", kActionForward, -1},
+#ifndef HLDS_CHILD
+            {"LOCK-ON KEY", kActionLock, -1},
+#endif
             {"ATTACK1 KEY", kActionFire, -1},
             {"ATTACK2 KEY", kActionAltFire, -1},
             {"RELOAD KEY", kActionReload, -1},

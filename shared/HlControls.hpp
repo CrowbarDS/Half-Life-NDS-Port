@@ -133,6 +133,9 @@ namespace hldata
         kActionTurnRight,
         kActionTalk, ///< (online, the host letting it: held, what the microphone hears is sent)
         kActionSpray, ///< (a match's, the spray on a button of its own: kSprayKey)
+#ifndef HLDS_CHILD
+        kActionLock, ///< (Lock-On, for who plays with it: held)
+#endif
         kActionCount
     };
     /// How many a settings file before version 18 keeps (HlSettings.hpp).
@@ -143,6 +146,8 @@ namespace hldata
     inline constexpr int kActionsBeforeTalk = kActionTalk;
     /// ... and before version 35.
     inline constexpr int kActionsBeforeSpray = kActionSpray;
+    /// ... and before version 38.
+    inline constexpr int kActionsBeforeLock = kActionSpray + 1;
 #if HLDS_WITH(DECAY)
     /// A mission played by one changes over to the other woman with it: a
     /// mission has no spray, whose place in the settings it takes.
@@ -210,6 +215,10 @@ namespace hldata
         /// ... or its microphones are open (online): TALK's button, pressed,
         /// mutes the player's or opens it again. (The touch screen keeps SPRAY.)
         bool openMic = false;
+        /// Lock-On may be used (its setting, and not in a match): out of a
+        /// mission too, SPRAY's place on the touch screen is LOCK, held; its
+        /// button is wherever the player put it.
+        bool lock = false;
 #endif
 #if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
         /// ... or a mission's, played by one: SPRAY's place is SWITCH, which
@@ -232,6 +241,17 @@ namespace hldata
     inline constexpr bool matchBar(bool match, std::uint8_t sprayWay, bool talk = false)
     {
         return match && (sprayWay == kSprayBar || talk);
+    }
+
+    /// ... or LOCK in that place: played alone, but for a mission, whose
+    /// place it is SWITCH's.
+    inline constexpr bool lockOnBar([[maybe_unused]] const ControlSettings &set, [[maybe_unused]] bool solo)
+    {
+#ifndef HLDS_CHILD
+        return set.lock && !set.match && !solo;
+#else
+        return false;
+#endif
     }
 
     /// Each action's buttons in a layout (not CUSTOM, whose are its own).
@@ -460,6 +480,7 @@ namespace hldata
         /// TALK's button pressed, the microphones open: the player's muted,
         /// or live again.
         bool micToggle = false;
+        bool lockHeld = false; ///< Lock-On's button is held, or the touch screen's LOCK
 #endif
 #if HLDS_WATCHES
         // Watching: what is asked for this frame.
@@ -633,8 +654,9 @@ namespace hldata
 #else
         constexpr bool talk = false;
 #endif
+        const bool lockBar = lockOnBar(set, solo);
         const TouchLayout layout =
-            touchLayout(set.leftHanded, matchBar(set.match, set.sprayWay, talk || solo), set.jumpWalks, set.longJump);
+            touchLayout(set.leftHanded, matchBar(set.match, set.sprayWay, talk || solo) || lockBar, set.jumpWalks, set.longJump);
         int dragX = 0, dragY = 0;   // its travel this frame, on the aim pad
         int stickX = 0, stickY = 0; // ... and how far it is from where it came down
         if (in.touching)
@@ -664,7 +686,7 @@ namespace hldata
                 out.menuPressed = state.touch == kTouchMenu;
                 out.reloadPressed = out.reloadPressed || state.touch == kTouchReload;
                 out.lampPressed = out.lampPressed || state.touch == kTouchLamp;
-                out.sprayPressed = state.touch == kTouchSpray && !talk;
+                out.sprayPressed = state.touch == kTouchSpray && !talk && !lockBar;
                 if (touchSlotOf(state.touch) >= 0)
                     out.weaponPick = touchSlotOf(state.touch) + 1;
                 // The button on the screen: held to crouch (and then slid off
@@ -929,6 +951,7 @@ namespace hldata
 #ifndef HLDS_CHILD
         out.talkHeld = set.talk && (on(kActionTalk) || (state.touching && state.touch == kTouchSpray));
         out.micToggle = set.openMic && !set.talk && now(kActionTalk);
+        out.lockHeld = set.lock && (on(kActionLock) || (lockBar && state.touching && state.touch == kTouchSpray));
 #endif
 #if HLDS_WATCHES
         if (watching)

@@ -52,6 +52,15 @@ namespace hlrt
         }
     }
 
+#ifndef HLDS_CHILD
+    bool Input::lockable()
+    {
+        // (Decay's missions are played as matches are, and are none.)
+        return hldata::aidOn(settings.lockOn) && (!netGame.playing() || HLDS_WITH(DECAY));
+    }
+    bool Input::lockBar() { return lockable() && !netGame.playing(); }
+#endif
+
     HL_ARM void Input::poll(bool playing)
     {
         scanKeys();
@@ -83,7 +92,7 @@ namespace hlrt
         // the controls'.
         const bool longJump = (player.arsenal.have & hldata::kArsenalLongJump) != 0;
 #ifndef HLDS_CHILD
-        const bool matchBar = hldata::matchBar(netGame.playing(), settings.sprayWay, netGame.talkAllowed() || netGame.solo());
+        const bool matchBar = hldata::matchBar(netGame.playing(), settings.sprayWay, netGame.talkAllowed() || netGame.solo()) || lockBar();
 #else
         const bool matchBar = hldata::matchBar(netGame.playing(), settings.sprayWay);
 #endif
@@ -109,6 +118,7 @@ namespace hlrt
 #ifndef HLDS_CHILD
         controls.talk = netGame.talkAllowed();
         controls.openMic = netGame.openMic();
+        controls.lock = lockable();
 #if HLDS_WITH(DECAY)
         controls.solo = netGame.solo();
 #endif

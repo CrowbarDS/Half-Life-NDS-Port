@@ -9,6 +9,9 @@
 
 #include "render/FrameFreeze.hpp"
 #include "render/GlowLayer.hpp"
+#ifndef HLDS_CHILD
+#include "render/AimMarks.hpp"
+#endif
 
 #include "Global.hpp"
 #include "Overlay.hpp"
@@ -287,12 +290,29 @@ namespace hlrt
         /// (sheetRam keeps it).
         constexpr int kGlowX = 224, kGlowY = 96, kGlowSide = GlowLayer::kSide;
         static_assert(HudDraw::kGlowTile == tileOf(kGlowX, kGlowY));
+#ifndef HLDS_CHILD
+        constexpr int kAimX = 144; ///< AimMarks' two corners, on the same rows
+        static_assert(HudDraw::kUseTile == tileOf(kAimX, kGlowY));
+#endif
         /// The sheet cleared, but for the glows' picture.
         void clearSheet()
         {
             fillSheet(0, 0, 256, kGlowY, 0);
             fillSheet(0, kGlowY, kGlowX, 128 - kGlowY, 0);
             touchRows(kGlowY, kGlowSide);
+#ifndef HLDS_CHILD
+            // (AimMarks' corners: a bracket's, two pixels thick; and a wedge.)
+            for (int n = 0; n < 6; ++n)
+            {
+                sheet.pixel(kAimX + n, kGlowY, 7);
+                sheet.pixel(kAimX + n, kGlowY + 1, 5);
+                sheet.pixel(kAimX, kGlowY + n, 7);
+                if (n > 0)
+                    sheet.pixel(kAimX + 1, kGlowY + n, 5);
+                for (int k = 0; k < 6 - n; ++k)
+                    sheet.pixel(kAimX + 8 + k, kGlowY + n, 7);
+            }
+#endif
         }
 
         /// Which of the sprites' palettes says what colours are: a ramp of
@@ -302,6 +322,9 @@ namespace hlrt
         /// they fade: set in the vertical blank.
         constexpr int kBankHud = 1, kBankWhite = 2, kBankDim = 3, kBankRed = 4, kBankFlash = 5, kBankPain = 6,
                       kBankHurts = 10;
+#ifndef HLDS_CHILD
+        static_assert(HudDraw::kUseBank == kBankHud && HudDraw::kLockBank == kBankRed);
+#endif
 
         /// The sprites: after TopText's sixteen.
         constexpr int kFirstSprite = 16;
@@ -1273,6 +1296,9 @@ namespace hlrt
         std::memcpy(shownHurt, hurtColour, sizeof(shownHurt));
         leaveCriticalSection(state);
         glowLayer.publish(spritesLive_);
+#ifndef HLDS_CHILD
+        aimMarks.publish(spritesLive_);
+#endif
     }
 
     void HudDraw::setGlowShape(const std::uint8_t *levels)
@@ -1304,6 +1330,9 @@ namespace hlrt
         std::memcpy(shownHurt, hurtColour, sizeof(shownHurt));
         leaveCriticalSection(state);
         glowLayer.publish(false);
+#ifndef HLDS_CHILD
+        aimMarks.publish(false);
+#endif
     }
 
     void HudDraw::compose()

@@ -116,6 +116,8 @@ void Settings::load()
         hostIdleMinutes = data.hostIdleMinutes;
         hostJoin = data.hostJoin;
         seekPlayers = data.seekPlayers != 0;
+        useMarks = data.useMarks;
+        lockOn = data.lockOn;
         vibration = data.vibration;
         lastGame = data.lastGame;
 #endif
@@ -174,6 +176,10 @@ void Settings::reset(int category)
         padTurns = first.padTurns;
         padLooks = first.padLooks;
         autoaim = first.autoaim;
+#ifndef HLDS_CHILD
+        useMarks = first.useMarks;
+        lockOn = first.lockOn;
+#endif
         break;
     case 3:
         aimSpeed = first.aimSpeed;
@@ -277,6 +283,8 @@ bool Settings::save() const
     data.hostIdleMinutes = hostIdleMinutes;
     data.hostJoin = hostJoin;
     data.seekPlayers = seekPlayers;
+    data.useMarks = useMarks;
+    data.lockOn = lockOn;
     data.vibration = vibration;
     data.lastGame = lastGame;
 #endif

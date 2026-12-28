@@ -312,7 +312,8 @@ if(HLDS_BUILD_TESTS)
             test_coop
             test_solo
             test_games
-            test_pak)
+            test_pak
+        test_aimmarks)
         add_executable(${test_name} tests/${test_name}.cpp)
         target_compile_options(${test_name} PRIVATE ${HLDS_TEST_OPTIMISE})
         target_link_libraries(${test_name} PRIVATE hlds_convert_core)

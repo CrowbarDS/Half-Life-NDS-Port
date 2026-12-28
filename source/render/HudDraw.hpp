@@ -140,6 +140,15 @@ namespace hlrt
         /// corner of the sheet neither layout uses (x 224, y 96); null: none.
         void setGlowShape(const std::uint8_t *levels);
         static constexpr int kGlowTile = 512 + (96 / 8) * 32 + 224 / 8;
+#ifndef HLDS_CHILD
+        /// A corner of the brackets round what USE would take, and of what
+        /// is round whom Lock-On holds (AimMarks): the top left one, 8 by 8,
+        /// at (144, 96) of the sheet and beside it, which is free but in
+        /// Opposing Force's Capture the Flag.
+        static constexpr int kUseTile = 512 + (96 / 8) * 32 + 144 / 8;
+        static constexpr int kLockTile = kUseTile + 1;
+        static constexpr int kUseBank = 1, kLockBank = 4;
+#endif
         /// The sprites were shown, added to the picture, the last frame
         /// (not under a fade's own blend, nor a view from a trigger_camera).
         bool spritesLive() const { return spritesLive_; }

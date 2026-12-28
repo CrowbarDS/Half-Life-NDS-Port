@@ -147,6 +147,8 @@ namespace hlrt
             kTapUse,
             kCrouchJump,
             kSprayWay, ///< where a match's SPRAY is (kSpray*)
+            kUseMarks, ///< brackets round what USE would take
+            kLockOn,   ///< ... and Lock-On
             kButtons,
             kTouchAim,
             kAimSpeed,
@@ -1482,6 +1484,10 @@ namespace hlrt
 #if !HLDS_WITH(DECAY) // (no spray in a mission)
                                     {Kind::Value, kSprayWay, opt::RowSprayWay},
 #endif
+#ifndef HLDS_CHILD
+                                    {Kind::Value, kUseMarks, opt::RowUseMarks},
+                                    {Kind::Value, kLockOn, opt::RowLockOn},
+#endif
         };
         const Row kTouchRows[] = {{Kind::Slider, kAimSpeed, opt::RowAimSpeed},
                                   {Kind::Slider, kPitchSpeed, opt::RowPitchSpeed},
@@ -1505,7 +1511,11 @@ namespace hlrt
             opt::ActionAltFire, opt::ActionJump,       opt::ActionDuck,       opt::ActionReload,     opt::ActionUse,
             opt::ActionNextWeapon, opt::ActionPrevWeapon, opt::ActionLamp,   opt::ActionWalk,       opt::ActionLookUp,
             opt::ActionLookDown, opt::ActionTurnLeft,  opt::ActionTurnRight,  opt::ActionTalk,
-            HLDS_WITH(DECAY) ? opt::ActionSwitch : opt::ActionSpray};
+            HLDS_WITH(DECAY) ? opt::ActionSwitch : opt::ActionSpray,
+#ifndef HLDS_CHILD
+            opt::ActionLock,
+#endif
+        };
         /// Category `chapter`'s rows (BUTTONS: one an action, made here).
         const Row *settingsRows(int chapter, int &count)
         {
@@ -1519,8 +1529,8 @@ namespace hlrt
             case 4:
                 // (SPRAY's, the last: SWITCH in Decay, which a console sent the
                 // game never has.)
-                static_assert(kActionSpray == kActionCount - 1);
 #ifdef HLDS_CHILD
+                static_assert(kActionSpray == kActionCount - 1);
                 count = HLDS_WITH(DECAY) ? kActionSpray : kActionCount;
 #else
                 count = kActionCount;
@@ -2250,6 +2260,10 @@ namespace hlrt
                 ui::putText(out, size, Input::pressureSeen() ? kFirmName[settings.firmPress % kFirmActions] : opt::FirmNotHere);
                 break;
             case kSprayWay: ui::putText(out, size, kSprayWayName[settings.sprayWay % kSprayWays]); break;
+#ifndef HLDS_CHILD
+            case kUseMarks: ui::putText(out, size, aidOn(settings.useMarks) ? opt::On : opt::Off); break;
+            case kLockOn: ui::putText(out, size, aidOn(settings.lockOn) ? opt::On : opt::Off); break;
+#endif
             case kPadSide: ui::putText(out, size, settings.padTurns ? opt::PadTurn : opt::PadSidestep); break;
             case kPadUp: ui::putText(out, size, settings.padLooks ? opt::PadLook : opt::PadMove); break;
             case kKey:
@@ -2315,6 +2329,10 @@ namespace hlrt
             case kTapUse: return opt::HelpTapUse.at;
             case kCrouchJump: return opt::HelpCrouchJump.at;
             case kSprayWay: return opt::HelpSprayWay.at;
+#ifndef HLDS_CHILD
+            case kUseMarks: return opt::HelpUseMarks.at;
+            case kLockOn: return opt::HelpLockOn.at;
+#endif
             case kPadSide: return opt::HelpPadSide.at;
             case kPadUp: return opt::HelpPadUp.at;
             case kAutoaim: return opt::HelpAutoaim.at;
@@ -2555,6 +2573,10 @@ namespace hlrt
                 return true;
             case kInvert: settings.invertPitch = !settings.invertPitch; return true;
             case kSprayWay: cycle(settings.sprayWay, kSprayWays); return true;
+#ifndef HLDS_CHILD
+            case kUseMarks: settings.useMarks = aidOn(settings.useMarks) ? kAidOff : kAidOn; return true;
+            case kLockOn: settings.lockOn = aidOn(settings.lockOn) ? kAidOff : kAidOn; return true;
+#endif
             case kFirmPress:
                 if (!Input::pressureSeen())
                     return false;

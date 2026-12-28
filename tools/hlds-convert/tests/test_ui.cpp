@@ -361,11 +361,13 @@ namespace
         set.scheme = kControlsModern;
         topKeyWords("PRESS RELOAD KEY TO RELOAD, THEN THE DUCK KEY", set, said, sizeof(said));
         const bool modern = std::strcmp(said, "PRESS Y TO RELOAD, THEN B") == 0;
+        topKeyWords("HOLD LOCK-ON KEY", set, said, sizeof(said));
+        const bool lock = std::strcmp(said, "HOLD TOUCH LOCK") == 0;
         set.scheme = kControlsButtons;
         topKeyWords("PRESS FORWARD + JUMP TOGETHER,\nTHEN PRESS JUMP", set, said, sizeof(said));
         const bool buttons = std::strcmp(said, "PRESS X + R+UP TOGETHER,\nTHEN PRESS R+UP") == 0;
         topKeyWords("NOTHING OF KEYS HERE", set, said, 8);
-        check(classicUse && classicPad && modern && buttons && std::strcmp(said, "NOTHING") == 0,
+        check(classicUse && classicPad && modern && lock && buttons && std::strcmp(said, "NOTHING") == 0,
               "a lesson names the DS's buttons of the player's layout, or the touch screen's; the rest is kept");
     }
 

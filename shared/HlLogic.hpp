@@ -465,6 +465,11 @@ namespace hldata
         /// EASY and MEDIUM: the game's sv_aim, HlAutoaim.hpp). The caller's
         /// setting, given each frame: not the game's state.
         Unsaved<bool> noAutoaim;
+#ifndef HLDS_CHILD
+        /// Whom the player's Lock-On holds on to (HlAimMarks.hpp): an actor
+        /// and kLockFirst, kLockNone, or kLockOff while the setting is off.
+        Unsaved<std::int16_t> lockedOn;
+#endif
         /// A match between consoles' rules, as its host set them
         /// (HlNetGame.hpp's netStart; not the game's state): a weapon lying
         /// about stays where it is when taken, and is not taken by whoever
@@ -1427,6 +1432,10 @@ namespace hldata
             return w.cornerState != nullptr;
         return w.cornerState != nullptr && name < w.nameCount && (n.first[name] & kNamedCorner) != 0;
     }
+
+    /// LogicWorld::lockedOn: the setting off; nobody, though it may be; and
+    /// what is added to an actor's number.
+    inline constexpr std::int16_t kLockOff = 0, kLockNone = 1, kLockFirst = 2;
 
     inline void logicUse(LogicWorld &w, PlayerState &player, int index, int caller, int useType,
                          int depth = 0);
@@ -9156,6 +9165,22 @@ namespace hldata
         }
     }
 
+    /// The track train at whose controls the player stands, for USE to give
+    /// them: its record, or -1.
+    inline int trainToUse(const LogicWorld &w, const PlayerState &player)
+    {
+        if (!player.onGround || player.groundMover < 0)
+            return -1;
+        for (int i = 0; i < w.recordCount; ++i)
+        {
+            const LogicRecord &record = w.records[i];
+            if (record.kind == static_cast<std::uint8_t>(LogicKind::TrackTrain) &&
+                record.brush == static_cast<std::uint16_t>(player.groundMover) && detail::trainOnControls(w, player, i))
+                return i;
+        }
+        return -1;
+    }
+
     /// USE: standing on a train at its controls, take them; having them,
     /// let go. False if neither: USE is something else's.
     inline bool trainUse(LogicWorld &w, const PlayerState &player)
@@ -9165,21 +9190,14 @@ namespace hldata
             trainRelease(w);
             return true;
         }
-        if (!player.onGround || player.groundMover < 0)
+        const int i = trainToUse(w, player);
+        if (i < 0)
             return false;
-        for (int i = 0; i < w.recordCount; ++i)
-        {
-            const LogicRecord &record = w.records[i];
-            if (record.kind != static_cast<std::uint8_t>(LogicKind::TrackTrain) ||
-                record.brush != static_cast<std::uint16_t>(player.groundMover) || !detail::trainOnControls(w, player, i))
-                continue;
-            w.states[i].phase |= detail::kTrainDriven;
-            detail::trainShow(w, i);
-            if (w.heard != nullptr && w.sounds != nullptr && w.sounds[i].unlocked != kNoSound)
-                w.heard->add(w.sounds[i].unlocked, nullptr, 102, 0);
-            return true;
-        }
-        return false;
+        w.states[i].phase |= detail::kTrainDriven;
+        detail::trainShow(w, i);
+        if (w.heard != nullptr && w.sounds != nullptr && w.sounds[i].unlocked != kNoSound)
+            w.heard->add(w.sounds[i].unlocked, nullptr, 102, 0);
+        return true;
     }
 
     /// A frame of the player at the controls. `step` is +1 for a press of

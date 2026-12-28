@@ -74,6 +74,15 @@ namespace hldata
     inline constexpr std::uint8_t kHostJoinAsk = 0, ///< the host is asked whether to let them in
         kHostJoinNo = 1, kHostJoinChoices = 2;
 
+    /// SettingsData::useMarks and lockOn: the PlayStation 2 version's aids.
+    inline constexpr std::uint8_t kAidUnchosen = 0, kAidOn = 1, kAidOff = 2, kAidChoices = 3;
+    /// Whether one of them is on: as chosen, or until then in the games that
+    /// had them -- Decay, and Half-Life made from that version's disc.
+    inline bool aidOn(std::uint8_t choice)
+    {
+        return choice == kAidUnchosen ? activeGame == kGameDecay || activeEdition == kEditionPs2 : choice == kAidOn;
+    }
+
     struct SettingsData
     {
         /// Deprecated, can be reused for something else later
@@ -223,6 +232,10 @@ namespace hldata
         /// SEARCH FOR PLAYERS: playing alone, others who are online looked for
         /// (a DSi's; 0, the default: no).
         std::uint8_t seekPlayers = 0;
+        /// The brackets round what USE would take, and Lock-On (kAid*;
+        /// version 38): until chosen, as the game is (aidOn).
+        std::uint8_t useMarks = kAidUnchosen;
+        std::uint8_t lockOn = kAidUnchosen;
 
         /// What a file of version 8 held: all but the controls.
         template <class Ar>
@@ -294,14 +307,26 @@ namespace hldata
             ar &graphics.favour;
             ar &graphics.debris;
             ar &graphics.water;
-            for (int a = kActionsBeforeSpray; a < kActionCount; ++a)
+            for (int a = kActionsBeforeSpray; a < kActionsBeforeLock; ++a)
                 ar &keys[a];
             ar &sprayWay;
             ar &hostJoin;
             ar &seekPlayers;
+            for (int a = kActionsBeforeLock; a < kActionCount; ++a)
+                ar &keys[a];
+            ar &useMarks;
+            ar &lockOn;
 #endif
         }
 #ifndef HLDS_CHILD
+        /// ... and of version 37: neither brackets nor Lock-On (read as not
+        /// chosen).
+        template <class Ar>
+        void serializeThirtySeven(Ar &ar)
+        {
+            serializeThirtySix(ar);
+            ar &seekPlayers;
+        }
         /// ... and of version 36: nobody was looked for (read as so).
         template <class Ar>
         void serializeThirtySix(Ar &ar)
@@ -315,7 +340,7 @@ namespace hldata
         void serializeThirtyFive(Ar &ar)
         {
             serializeThirtyFour(ar);
-            for (int a = kActionsBeforeSpray; a < kActionCount; ++a)
+            for (int a = kActionsBeforeSpray; a < kActionsBeforeLock; ++a)
                 ar &keys[a];
             ar &sprayWay;
         }
@@ -498,8 +523,9 @@ namespace hldata
     inline constexpr std::uint8_t kQualityStandard = 0, kQualityHigh = 1, kQualityChoices = 2;
 
     inline constexpr char kSettingsMagic[4] = {'H', 'L', 'S', 'T'};
-    inline constexpr std::uint16_t kSettingsVersion = 37;
-    /// The versions before, which are still read: 36 looked for nobody online
+    inline constexpr std::uint16_t kSettingsVersion = 38;
+    /// The versions before, which are still read: 37 had neither brackets
+    /// round what USE takes nor Lock-On (read as not chosen); 36 looked for nobody online
     /// while playing alone (read as so); 35 let nobody join during
     /// a match (read as asked); 34 had SPRAY only on the
     /// touch screen's bar (read as there); 33 had no water setting
@@ -525,6 +551,7 @@ namespace hldata
     /// 11 had no achievements' pop-ups to turn off; 10 had no autoaim; 9 had
     /// the layouts but no aim speed, custom buttons or stylus pressure; 8 no
     /// controls to choose.
+    inline constexpr std::uint16_t kSettingsVersionThirtySeven = 37;
     inline constexpr std::uint16_t kSettingsVersionThirtySix = 36;
     inline constexpr std::uint16_t kSettingsVersionThirtyFive = 35;
     inline constexpr std::uint16_t kSettingsVersionThirtyFour = 34;
@@ -652,6 +679,8 @@ namespace hldata
             data.serializeThirtyTwo(ar);
         else if (version == kSettingsVersionThirtyThree)
             data.serializeThirtyThree(ar);
+        else if (version == kSettingsVersionThirtySeven)
+            data.serializeThirtySeven(ar);
         else if (version == kSettingsVersionThirtySix)
             data.serializeThirtySix(ar);
         else if (version == kSettingsVersionThirtyFive)
@@ -673,7 +702,7 @@ namespace hldata
     inline constexpr std::uint16_t kSettingsPayload[] = {
         17,  20,  52,  53,  54,  57,  100, 168, 169, 170, 174, // 8 to 18
         175, 176, 178, 179, 180, 188, 189, 192, 193, 194, 195, // 19 to 29
-        196, 197, 198, 200, 201, 204, 205, 206,                // 30 to 37
+        196, 197, 198, 200, 201, 204, 205, 206, 210,           // 30 to 38
     };
     static_assert(sizeof(kSettingsPayload) / sizeof(kSettingsPayload[0]) ==
                       kSettingsVersion - kSettingsVersionBefore + 1,
@@ -709,7 +738,8 @@ namespace hldata
             return false;
         std::memcpy(&header, bytes, sizeof(header));
         if (std::memcmp(header.magic, kSettingsMagic, sizeof(header.magic)) != 0 ||
-            (header.version != kSettingsVersion && header.version != kSettingsVersionThirtySix &&
+            (header.version != kSettingsVersion && header.version != kSettingsVersionThirtySeven &&
+             header.version != kSettingsVersionThirtySix &&
              header.version != kSettingsVersionThirtyFive &&
              header.version != kSettingsVersionThirtyFour &&
              header.version != kSettingsVersionThirtyThree &&
@@ -804,7 +834,8 @@ namespace hldata
         // (A console sent the game hosts nothing, and reads no file: what it
         // does not check, it has no room for.)
         if (!idleStep(read.hostIdleMinutes) || read.vibration >= kRumbleSettings || read.sprayWay >= kSprayWays ||
-            read.hostJoin >= kHostJoinChoices || read.seekPlayers > 1)
+            read.hostJoin >= kHostJoinChoices || read.seekPlayers > 1 || read.useMarks >= kAidChoices ||
+            read.lockOn >= kAidChoices)
             return false;
 #endif
         out = read;

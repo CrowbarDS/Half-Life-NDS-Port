@@ -49,8 +49,15 @@ namespace hldata
     HL_FIELDS(LogicEvent, 6);
     // (Opposing Force's mortars' match, laser firing and team triggers,
     // They Hunger's camera glide, and a mounted gun's round told the others
-    // in a match: Unsaved.)
-    HL_FIELDS(LogicWorld, 82 + (HLDS_WITH(OPFOR) ? 3 : 0) + (HLDS_WITH(HUNGER) ? 1 : 0) + (HLDS_WITH(DECAY) ? 4 : 0));
+    // in a match: Unsaved. Whom Lock-On holds is too, and is no part of a
+    // child's.)
+#ifdef HLDS_CHILD
+    inline constexpr int kLogicFields = 82;
+#else
+    inline constexpr int kLogicFields = 83;
+#endif
+    HL_FIELDS(LogicWorld,
+              kLogicFields + (HLDS_WITH(OPFOR) ? 3 : 0) + (HLDS_WITH(HUNGER) ? 1 : 0) + (HLDS_WITH(DECAY) ? 4 : 0));
     HL_FIELDS(LogicWorld::LockSaid, 2);
     HL_FIELDS(LogicWorld::LockWait, 6);
     HL_FIELDS(Hull, 4);

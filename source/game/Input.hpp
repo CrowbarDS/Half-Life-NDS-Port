@@ -35,6 +35,12 @@ namespace hlrt
         /// do not: a DSi in its own touch mode, an emulator). Seen once, it
         /// is known.
         static bool pressureSeen() { return pressureSeen_; }
+#ifndef HLDS_CHILD
+        /// Whether Lock-On may be used here (its setting, and no match), and
+        /// whether the touch screen's bar has its LOCK.
+        static bool lockable();
+        static bool lockBar();
+#endif
         /// The list of a slot's weapons, up over the pad or not (for the
         /// touch screen to draw).
         const hldata::WeaponList &weaponList() const { return weaponList_; }

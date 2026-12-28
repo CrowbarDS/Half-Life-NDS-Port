@@ -8,6 +8,7 @@
 #include "audio/Sound.hpp"
 #include "Settings.hpp"
 #include "Global.hpp"
+#include "game/Input.hpp"
 #include "HlTouchLayout.hpp"
 #include "HlWeaponList.hpp"
 #include "HlUi.hpp"
@@ -52,7 +53,7 @@ namespace hlrt
         bool barOfMatch()
         {
 #ifndef HLDS_CHILD
-            return matchBar(netGame.playing(), settings.sprayWay, netGame.talkAllowed() || netGame.solo());
+            return matchBar(netGame.playing(), settings.sprayWay, netGame.talkAllowed() || netGame.solo()) || Input::lockBar();
 #else
             return matchBar(netGame.playing(), settings.sprayWay);
 #endif
@@ -227,7 +228,7 @@ namespace hlrt
         if (at.walk.y == 0)
             label(at.walk, "WALK", walking_ || held_ == kTouchWalk);
         if (at.spray.w > 0)
-            label(at.spray, netGame.solo() ? "SWITCH" : talkBar_ ? "TALK" : "SPRAY", held_ == kTouchSpray);
+            label(at.spray, netGame.solo() ? "SWITCH" : talkBar_ ? "TALK" : netGame.playing() ? "SPRAY" : "LOCK", held_ == kTouchSpray);
         // RELOAD is faint while there is nothing to reload: no gun in
         // hand, a full one, or nothing carried for it.
         if (canReload_ || held_ == kTouchReload)

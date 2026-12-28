@@ -47,6 +47,8 @@ RowPadSide = Pad left/right
 RowPadUp = Pad up/down
 RowAutoaim = Autoaim
 RowSprayWay = Spray
+RowUseMarks = USE brackets
+RowLockOn = Lock-On
 # TOUCH AIM
 RowAimSpeed = Aim speed
 RowPitchSpeed = Up/down speed
@@ -86,6 +88,7 @@ ActionTalk = Talk
 ActionSpray = Spray
 # (... in its place in Decay: to the other of the two women, played by one.)
 ActionSwitch = Switch
+ActionLock = Lock-On
 
 # The values. Each list in the order of the setting's numbers.
 On = on
@@ -193,6 +196,8 @@ HelpPadSide = What the pad's left and right do: step aside, or turn.
 HelpPadUp = What the pad's up and down do: walk, or look up and down.
 HelpAutoaim = The aim bends towards a monster near it, on EASY and MEDIUM, as the game's does.
 HelpSprayWay = Your spray in a match: on the touch screen's bar, on a button of your own (BUTTONS), or off. Others' sprays still show.
+HelpUseMarks = Brackets round what USE would take: a button, a door, a charger, someone to talk to.
+HelpLockOn = LOCK, held, turns the view to the enemy nearest its middle and keeps it there. It is on the touch screen's bar, or on a button of your own (BUTTONS). Not in a match.
 HelpAimSpeed = How far the view turns across for a stroke of the stylus.
 HelpPitchSpeed = How far the view turns up and down for a stroke of the stylus.
 HelpInvert = The stylus moved down looks up.

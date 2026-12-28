@@ -16,6 +16,9 @@
 #include "HlMarkPlan.hpp"
 #include "HlPolygonIds.hpp"
 #include "render/GlowLayer.hpp"
+#ifndef HLDS_CHILD
+#include "render/AimMarks.hpp"
+#endif
 #include "data/TextureCache.hpp"
 #include "data/TextureStream.hpp"
 #include "render/HudDraw.hpp"
@@ -1055,6 +1058,9 @@ namespace hlrt
         // The glows the 2D engine shows (or knows are hidden) first: those
         // are not the 3D picture's.
         glowLayer.choose();
+#ifndef HLDS_CHILD
+        aimMarks.choose();
+#endif
         const ActorWorld &a = game.actors;
         const LogicWorld &logic = game.logic;
         const int detail = worldDraw.detailRatio();

@@ -7217,18 +7217,10 @@ namespace hldata
         }
     }
 
-    /// USE: at a tank's controls, take them (StartControl) -- or, having
-    /// them, let go (StopControl). False if neither: USE is something
-    /// else's. The controls are thin and nothing stops the player at them:
-    /// as PlayerUse has it, they are within 64 units and in front of the view
-    /// (`forward`, unit length), no nearer than that is asked.
-    inline bool tankUse(LogicWorld &w, const PlayerState &player, const fx *forward)
+    /// The controls of a gun the player would take with USE: their record,
+    /// the gun's in `tankAt`, or -1 (tankUse).
+    inline int tankToUse(const LogicWorld &w, const PlayerState &player, const fx *forward, int &tankAt)
     {
-        if (tankManned(w) >= 0)
-        {
-            tankRelease(w);
-            return true;
-        }
         for (int i = 0; i < w.recordCount; ++i)
         {
             const LogicRecord &record = w.records[i];
@@ -7260,18 +7252,38 @@ namespace hldata
                     !(tank.maxs[0] & kTankCanControl) || w.states[t].dead || w.states[t].phase == 1 ||
                     !logicMasterAllows(w, t))
                     continue;
-                w.states[i].bits = static_cast<std::uint32_t>(t) + 1;
-                for (int a = 0; a < 3; ++a)
-                    w.states[i].base[a] = player.origin[a];
-                LogicState &state = w.states[t];
-                state.phase = 1;
-                state.timer = 0;
-                state.travel[0] = static_cast<fx>(detail::tankYaw(state));
-                state.travel[1] = static_cast<std::int16_t>(detail::tankPitch(state));
-                return true;
+                tankAt = t;
+                return i;
             }
         }
-        return false;
+        return -1;
+    }
+
+    /// USE: at a tank's controls, take them (StartControl) -- or, having
+    /// them, let go (StopControl). False if neither: USE is something
+    /// else's. The controls are thin and nothing stops the player at them:
+    /// as PlayerUse has it, they are within 64 units and in front of the view
+    /// (`forward`, unit length), no nearer than that is asked.
+    inline bool tankUse(LogicWorld &w, const PlayerState &player, const fx *forward)
+    {
+        if (tankManned(w) >= 0)
+        {
+            tankRelease(w);
+            return true;
+        }
+        int t = -1;
+        const int i = tankToUse(w, player, forward, t);
+        if (i < 0)
+            return false;
+        w.states[i].bits = static_cast<std::uint32_t>(t) + 1;
+        for (int a = 0; a < 3; ++a)
+            w.states[i].base[a] = player.origin[a];
+        LogicState &state = w.states[t];
+        state.phase = 1;
+        state.timer = 0;
+        state.travel[0] = static_cast<fx>(detail::tankYaw(state));
+        state.travel[1] = static_cast<std::int16_t>(detail::tankPitch(state));
+        return true;
     }
 
     /// A frame of the player at a tank's controls (ControllerPostFrame,
@@ -7737,6 +7749,56 @@ namespace hldata
         }
     } // namespace detail
 
+    namespace detail
+    {
+        /// Of the monsters in sight of `eye`, the one that takes least
+        /// turning to from `forward` (its `right` and `up`; all Q12): in
+        /// front, within the cone (across, and half as much up and down), a
+        /// little further for being further off -- and not a friend. Which
+        /// (-1: none), and the way to its middle in `best`.
+        inline int aimNearest(const LogicWorld &w, const fx *eye, const fx *forward, const fx *right, const fx *up,
+                              fx cone, fx *best)
+        {
+            const ActorWorld &a = *w.actors;
+            std::int64_t bestDot = cone;
+            int found = -1;
+            for (int i = 0; i < a.count; ++i)
+            {
+                const ActorState &actor = a.states[i];
+                // (A zombie cop is one of the people who is not a friend.)
+                if (!actor.active || actor.ai >= kAiDying || !canBeHurt(actor.kind))
+                    continue;
+                if ((!fights(actor.kind) || isPerson(actor.kind)) && !zombieCop(actor))
+                    continue;
+                fx mins[3], maxs[3];
+                targetBox(actor, mins, maxs);
+                const fx center[3] = {(mins[0] + maxs[0]) / 2, (mins[1] + maxs[1]) / 2, (mins[2] + maxs[2]) / 2};
+                const fx d[3] = {center[0] - eye[0], center[1] - eye[1], center[2] - eye[2]};
+                const fx length = fxLength(d);
+                if (length <= 0)
+                    continue;
+                fx dir[3];
+                for (int k = 0; k < 3; ++k)
+                    dir[k] = static_cast<fx>((static_cast<std::int64_t>(d[k]) << kFxShift) / length);
+                if (fxMul(dir[0], forward[0]) + fxMul(dir[1], forward[1]) + fxMul(dir[2], forward[2]) < 0)
+                    continue;
+                const fx across = fxMul(dir[0], right[0]) + fxMul(dir[1], right[1]) + fxMul(dir[2], right[2]);
+                const fx upward = fxMul(dir[0], up[0]) + fxMul(dir[1], up[1]) + fxMul(dir[2], up[2]);
+                std::int64_t dot = (across < 0 ? -across : across) + (upward < 0 ? -upward : upward) / 2;
+                dot += dot * fxToInt(length) / (5 * 8192); // (1 + 0.2 of how far, of 8192)
+                if (dot > bestDot)
+                    continue;
+                if (traceShot(*w.world, eye, center).fraction < kFractionOne)
+                    continue;
+                bestDot = dot;
+                found = i;
+                for (int k = 0; k < 3; ++k)
+                    best[k] = dir[k];
+            }
+            return found;
+        }
+    } // namespace detail
+
     /// Where a gun with `cone` (autoaimCone) fires, from `eye` looking along
     /// `forward` (with its `right` and `up`, Q12): into `aimed`. What it
     /// found is the player's `autoAim` (for the crosshair: where it is put,
@@ -7777,45 +7839,8 @@ namespace hldata
             aim.onTarget = onActor;
             return;
         }
-        // The one that takes least turning to: in front, within the cone
-        // (across, and half as much up and down), a little further for
-        // being further off, in sight -- and not a friend.
-        fx best[3] = {0, 0, 0};
-        std::int64_t bestDot = cone;
-        bool found = false;
-        for (int i = 0; i < a.count; ++i)
-        {
-            const ActorState &actor = a.states[i];
-            // (A zombie cop is one of the people who is not a friend.)
-            if (!actor.active || actor.ai >= kAiDying || !canBeHurt(actor.kind) ||
-                ((!fights(actor.kind) || isPerson(actor.kind)) && !zombieCop(actor)))
-                continue;
-            fx mins[3], maxs[3];
-            targetBox(actor, mins, maxs);
-            const fx center[3] = {(mins[0] + maxs[0]) / 2, (mins[1] + maxs[1]) / 2, (mins[2] + maxs[2]) / 2};
-            const fx d[3] = {center[0] - eye[0], center[1] - eye[1], center[2] - eye[2]};
-            const fx length = fxLength(d);
-            if (length <= 0)
-                continue;
-            fx dir[3];
-            for (int k = 0; k < 3; ++k)
-                dir[k] = static_cast<fx>((static_cast<std::int64_t>(d[k]) << kFxShift) / length);
-            if (fxMul(dir[0], forward[0]) + fxMul(dir[1], forward[1]) + fxMul(dir[2], forward[2]) < 0)
-                continue;
-            const fx across = fxMul(dir[0], right[0]) + fxMul(dir[1], right[1]) + fxMul(dir[2], right[2]);
-            const fx upward = fxMul(dir[0], up[0]) + fxMul(dir[1], up[1]) + fxMul(dir[2], up[2]);
-            std::int64_t dot = (across < 0 ? -across : across) + (upward < 0 ? -upward : upward) / 2;
-            dot += dot * fxToInt(length) / (5 * 8192); // (1 + 0.2 of how far, of 8192)
-            if (dot > bestDot)
-                continue;
-            if (traceShot(*w.world, eye, center).fraction < kFractionOne)
-                continue;
-            bestDot = dot;
-            found = true;
-            for (int k = 0; k < 3; ++k)
-                best[k] = dir[k];
-        }
-        if (!found)
+        fx best[3];
+        if (detail::aimNearest(w, eye, forward, right, up, cone, best) < 0)
             return;
         std::int32_t viewYaw, viewPitch, toYaw, toPitch;
         detail::autoaimAngles(forward, viewYaw, viewPitch);

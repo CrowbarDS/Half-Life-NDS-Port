@@ -1725,6 +1725,32 @@ namespace
         out = press(set, talking, kButtonSelect, blank);
         check(out.sprayPressed && !out.talkHeld, "... and SPRAY's button sprays");
     }
+    /// Lock-On: held, by its button or by LOCK, which has SPRAY's place on the
+    /// touch screen out of a match; in none of it with the setting off.
+    void testLockOn()
+    {
+        const TouchLayout bar = touchLayout(false, true);
+        ControlSettings set;
+        set.scheme = kControlsCustom;
+        set.keys[kActionLock] = kButtonL;
+        std::uint32_t blank = 100;
+        ControlsState state;
+        check(!lockOnBar(set, false) && !press(set, state, kButtonL, blank).lockHeld, "Lock-On off: its button does nothing");
+        press(set, state, 0, blank);
+        set.lock = true;
+        check(lockOnBar(set, false) && !lockOnBar(set, true), "LOCK is on the bar, but for a mission's SWITCH");
+        check(press(set, state, kButtonL, blank).lockHeld && press(set, state, kButtonL, blank).lockHeld, "held for as long as its button is");
+        check(!press(set, state, 0, blank).lockHeld, "... and no longer");
+        ControlsOut out = touch(set, state, bar.spray.x + 2, bar.spray.y + 2, blank);
+        check(out.lockHeld && !out.sprayPressed, "LOCK on the touch screen holds it, and sprays nothing");
+        check(touch(set, state, bar.spray.x + 4, bar.spray.y + 3, blank).lockHeld, "... for as long as it is touched");
+        check(!press(set, state, 0, blank).lockHeld, "... and no longer");
+        set.match = true;
+        set.sprayWay = kSprayBar;
+        out = touch(set, state, bar.spray.x + 2, bar.spray.y + 2, blank);
+        check(!lockOnBar(set, false) && out.sprayPressed && !out.lockHeld, "a match: the place is SPRAY's");
+    }
+
     /// A mission of Decay's played by one: Select, or SPRAY's place on the
     /// touch screen, changes over to the other woman, and the lamp is the
     /// touch screen's -- in every layout; with two players Select stays the
@@ -2057,6 +2083,45 @@ namespace
                       back.keys[kActionTalk] == kButtonR && back.keys[kActionSpray] == kButtonSelect && back.sprayWay == kSprayOff &&
                       back.hostJoin == kHostJoinNo && back.seekPlayers == 0,
                   "a version 36 file is read with who may come during a match, and looks for nobody");
+        }
+
+        // A version 37 file: neither brackets nor Lock-On.
+        {
+            constexpr std::size_t flags = yas::mem | yas::binary | yas::no_header;
+            SettingsData old;
+            old.graphics.water = kWaterStill;
+            old.keys[kActionSpray] = static_cast<std::uint16_t>(kButtonSelect);
+            old.keys[kActionLock] = static_cast<std::uint16_t>(kButtonL); // (not in a version 37 file)
+            old.seekPlayers = 1;
+            old.useMarks = kAidOff; // (nor these)
+            old.lockOn = kAidOn;
+            yas::mem_ostream os;
+            yas::binary_oarchive<yas::mem_ostream, flags> oa(os);
+            serializeSettings(kSettingsVersionThirtySeven, old, oa);
+            const auto buf = os.get_intrusive_buffer();
+            SettingsHeader header{};
+            std::memcpy(header.magic, kSettingsMagic, sizeof(header.magic));
+            header.version = kSettingsVersionThirtySeven;
+            header.payloadBytes = static_cast<std::uint16_t>(buf.size);
+            header.crc32 = crc32(reinterpret_cast<const std::uint8_t *>(buf.data), static_cast<std::uint32_t>(buf.size));
+            std::vector<std::uint8_t> file(sizeof(header) + buf.size);
+            std::memcpy(file.data(), &header, sizeof(header));
+            std::memcpy(file.data() + sizeof(header), buf.data, buf.size);
+            SettingsData back;
+            check(readSettings(file.data(), file.size(), back) && back.graphics.water == kWaterStill && back.seekPlayers == 1 &&
+                      back.keys[kActionSpray] == kButtonSelect && back.keys[kActionLock] == 0 && back.useMarks == kAidUnchosen &&
+                      back.lockOn == kAidUnchosen,
+                  "a version 37 file is read with all it had, the brackets and Lock-On not chosen");
+            // Not chosen: on where the game had them.
+            const auto game = activeGame;
+            const auto edition = activeEdition;
+            activeGame = kGameHalfLife, activeEdition = kEditionPc;
+            check(!aidOn(kAidUnchosen) && aidOn(kAidOn), "... which is off in a PC's Half-Life, unless chosen");
+            activeEdition = kEditionPs2;
+            check(aidOn(kAidUnchosen) && !aidOn(kAidOff), "... on in the PlayStation 2's, unless chosen");
+            activeGame = kGameDecay, activeEdition = kEditionPc;
+            check(aidOn(kAidUnchosen), "... and in Decay");
+            activeGame = game, activeEdition = edition;
         }
 
         // A version 35 file: nobody joined during a match.
@@ -2430,6 +2495,7 @@ int main()
     testUseHeld();
     testTalk();
     testSpray();
+    testLockOn();
     testSwitch();
     testCrouchJump();
     if (g_failures == 0)
