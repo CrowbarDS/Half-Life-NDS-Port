@@ -360,11 +360,31 @@ namespace
         check(who == 0, (std::string(map) + ": whoever is there is there on both").c_str());
     }
 
+    /// A place of the mod's map, on the map played: the disc has two of them
+    /// laid out from elsewhere.
+    struct Shift
+    {
+        int by[3] = {0, 0, 0};
+        explicit Shift(const char *map)
+        {
+            if (activeEdition != kEditionPs2)
+                return;
+            if (std::strcmp(map, "dy_accident2") == 0)
+                by[0] = 933, by[1] = 1113, by[2] = -361;
+            else if (std::strcmp(map, "dy_dorms") == 0)
+                by[0] = -1102, by[1] = -365, by[2] = 12;
+        }
+        fx x(int at) const { return fxFromInt(at + by[0]); }
+        fx y(int at) const { return fxFromInt(at + by[1]); }
+        fx z(int at) const { return fxFromInt(at + by[2]); }
+    };
+
     /// One player on top of the other, on either console: dy_dorms's way on is
     /// a vent over a bench, too high for one alone.
     void testClimbed(const std::string &decay)
     {
         const char *const map = "dy_dorms";
+        const Shift by(map);
         for (int n = 0; n < 2; ++n) // (who climbs)
         {
             Pair t;
@@ -380,12 +400,12 @@ namespace
             {
                 fx lo[3], hi[3];
                 if (w.records[r].kind == static_cast<std::uint8_t>(LogicKind::Breakable) && hldata::detail::usableBox(w, w.records[r], lo, hi) &&
-                    fxToInt(lo[0]) >= 2965 && fxToInt(hi[0]) <= 2980 && lo[1] > fxFromInt(600) && hi[1] < fxFromInt(800))
+                    lo[0] >= by.x(2965) && hi[0] <= by.x(2981) && lo[1] > by.y(600) && hi[1] < by.y(800))
                     logicStrike(w, t.c[0]->g().player, r, 2000, kDmgGeneric, true);
             }
             Game *const g[2] = {&t.c[0]->g(), &t.c[1]->g()};
-            const fx under[3] = {fxFromInt(3012), fxFromInt(701), fxFromInt(744 + 18)};
-            const fx over[3] = {fxFromInt(3012), fxFromInt(701), fxFromInt(744 + 36 + 37)};
+            const fx under[3] = {by.x(3012), by.y(701), by.z(744 + 18)};
+            const fx over[3] = {by.x(3012), by.y(701), by.z(744 + 36 + 37)};
             const auto run = [&](int frames, const MoveCommand &way)
             {
                 for (int f = 0; f < frames; ++f)
@@ -405,7 +425,7 @@ namespace
                 t.tick(); // (both are in)
             put(g[1 - n]->player, under);
             g[1 - n]->player.ducked = true;
-            fx aside[3] = {under[0], under[1] + fxFromInt(100), fxFromInt(724 + 37)};
+            fx aside[3] = {under[0], under[1] + fxFromInt(100), by.z(724 + 37)};
             put(g[n]->player, aside);
             run(15, MoveCommand());
             put(g[n]->player, over);
@@ -413,14 +433,14 @@ namespace
             run(30, MoveCommand());
             const PlayerState &climber = g[n]->player;
             const int feet = fxToInt(climber.origin[2]) - (climber.ducked ? 18 : 36);
-            check(climber.onGround && std::abs(feet - 780) <= 2, (who + ": stands on the other").c_str());
+            check(climber.onGround && std::abs(feet - fxToInt(by.z(780))) <= 2, (who + ": stands on the other").c_str());
             check(std::abs(g[1 - n]->player.origin[2] - under[2]) <= fxFromInt(1), (who + ": ... who stays where they are").c_str());
             MoveCommand up;
             up.forward = 1;
             up.forwardXY[0] = -kFxOne, up.forwardXY[1] = 0;
             up.rightXY[0] = 0, up.rightXY[1] = kFxOne;
             int highest = 0;
-            for (int f = 0; f < 60 && climber.origin[0] > fxFromInt(2950); ++f)
+            for (int f = 0; f < 60 && climber.origin[0] > by.x(2950); ++f)
             {
                 up.jump = up.duck = f >= 3; // (a step first)
                 run(1, up);
@@ -428,7 +448,7 @@ namespace
             }
             std::printf("  %s: stood at %d on the other, up to %d in a jump; now at %d %d %d\n", who.c_str(), feet, highest, fxToInt(climber.origin[0]),
                         fxToInt(climber.origin[1]), fxToInt(climber.origin[2]));
-            check(climber.origin[0] <= fxFromInt(2950) && climber.origin[2] > fxFromInt(824), (who + ": ... and climbs into the vent from there").c_str());
+            check(climber.origin[0] <= by.x(2950) && climber.origin[2] > by.z(824), (who + ": ... and climbs into the vent from there").c_str());
         }
     }
 
@@ -1165,8 +1185,9 @@ namespace
         for (int f = 0; f < 60; ++f)
             t.tick();
         Game &host = t.c[0]->g(), &there = t.c[1]->g();
-        const fx a[3] = {fxFromInt(hostAt[0]), fxFromInt(hostAt[1]), fxFromInt(hostAt[2])};
-        const fx b[3] = {fxFromInt(partnerAt[0]), fxFromInt(partnerAt[1]), fxFromInt(partnerAt[2])};
+        const Shift by(map);
+        const fx a[3] = {by.x(hostAt[0]), by.y(hostAt[1]), by.z(hostAt[2])};
+        const fx b[3] = {by.x(partnerAt[0]), by.y(partnerAt[1]), by.z(partnerAt[2])};
         put(host.player, a);
         put(there.player, b);
         there.player.health = 30000;
@@ -1212,8 +1233,8 @@ namespace
         const auto name = [&](const char *what) { return std::string(map) + ": " + what; };
         const int charger = host.recordOfKind(LogicKind::HealthCharger);
         const LogicRecord &record = host.view.logic[charger];
-        ActorState *const arms[2] = {decay::units::part(host.logic, record.extra[1]), decay::units::part(there.logic, record.extra[1])};
-        ActorState *const tanks[2] = {decay::units::part(host.logic, record.extra[2]), decay::units::part(there.logic, record.extra[2])};
+        ActorState *const arms[2] = {units::part(host.logic, record.extra[1]), units::part(there.logic, record.extra[1])};
+        ActorState *const tanks[2] = {units::part(host.logic, record.extra[2]), units::part(there.logic, record.extra[2])};
         check(arms[0] != nullptr && arms[1] != nullptr && tanks[0] != nullptr && tanks[1] != nullptr, name("a charger's models").c_str());
         if (arms[0] == nullptr || arms[1] == nullptr || tanks[0] == nullptr || tanks[1] == nullptr)
             return;
@@ -1226,7 +1247,7 @@ namespace
         const fx by[3] = {arms[0]->pos[0] + 40 * cosine - 15 * sine, arms[0]->pos[1] + 40 * sine + 15 * cosine, arms[0]->pos[2]};
         const auto in = [&](const char *clip)
         {
-            return decay::units::clipOf(host.actors, *arms[0]) == nameHash(clip) && decay::units::clipOf(there.actors, *arms[1]) == nameHash(clip);
+            return units::clipOf(host.actors, *arms[0]) == nameHash(clip) && units::clipOf(there.actors, *arms[1]) == nameHash(clip);
         };
         const auto stay = [&](int frames, bool used)
         {
@@ -1398,7 +1419,8 @@ namespace
             there.player.inv.armor = 0;
             there.player.inv.have |= kHaveSuit;
             const fx at[3] = {item.pos[0], item.pos[1], item.pos[2] + kStandingFeet};
-            for (int f = 0; f < 30; ++f)
+            // (Time for one beside it as well: they come a second apart.)
+            for (int f = 0; f < 90; ++f)
             {
                 put(there.player, at);
                 t.tick();
@@ -1561,7 +1583,9 @@ namespace
         }
         std::printf("  %s: %d boxes walked into by the partner: %d pushed, %d of them pulled back; %d off afterwards; %d more moved for the host\n", map, boxes, pushed,
                     pulled, apart, byHost);
-        check(pushed > 0 && byHost == 0, name("the partner pushes what the host would").c_str());
+        // (The disc's dy_dampen has none that move: they are the mod's.)
+        const bool none = activeEdition == kEditionPs2 && boxes == 0;
+        check((none || pushed > 0) && byHost == 0, name("the partner pushes what the host would").c_str());
         check(pulled * 2 >= pushed, name("... and pulls them").c_str());
         check(apart == 0, name("... to the same place on both").c_str());
 
@@ -1874,7 +1898,9 @@ namespace
         }
         std::printf("  %s: %d of %d triggers for the first alone, %d of %d for the second, %d of %d for both, %d of %d teleports\n", map, right[1],
                     tried[1], right[2], tried[2], right[3], tried[3], portsRight, ports);
-        check(tried[1] + tried[2] + tried[3] + ports > 0 && right[1] == tried[1] && right[2] == tried[2] && right[3] == tried[3] &&
+        // (The disc's dy_uplink has none that ask for one of the two.)
+        const bool none = activeEdition == kEditionPs2 && std::strcmp(map, "dy_uplink") == 0;
+        check((tried[1] + tried[2] + tried[3] + ports > 0) != none && right[1] == tried[1] && right[2] == tried[2] && right[3] == tried[3] &&
                   portsRight == ports,
               (std::string(map) + ": triggers mind who comes").c_str());
     }
@@ -2364,7 +2390,10 @@ int main()
         }
     if (wanted("swapped end"))
         testEnd(decay.string(), "dy_accident2", true);
-    if (wanted("swapped displacer"))
+    // (The disc's dy_dorms has no displacer, and its dy_lasers no laser that
+    // goes by itself: what they check is the mod's.)
+    const bool mod = activeEdition != kEditionPs2;
+    if (mod && wanted("swapped displacer"))
         testDisplacer(decay.string(), "dy_dorms", true);
     for (const char *map : {"dy_accident2", "dy_uplink"})
         if (wanted((std::string("end ") + map).c_str()))
@@ -2375,13 +2404,13 @@ int main()
     for (const char *map : {"dy_accident2", "dy_dampen", "dy_uplink", "dy_dorms"})
         if (wanted((std::string("rejoin ") + map).c_str()))
             testRejoin(decay.string(), map);
-    if (wanted("laser dy_lasers"))
+    if (mod && wanted("laser dy_lasers"))
         testLaser(decay.string(), "dy_lasers");
     if (wanted("flyer dy_fubar"))
         testFlyer(decay.string(), "dy_fubar");
     if (wanted("climbed dy_dorms"))
         testClimbed(decay.string());
-    if (wanted("displacer dy_dorms"))
+    if (mod && wanted("displacer dy_dorms"))
         testDisplacer(decay.string(), "dy_dorms");
     if (wanted("vorti dy_alien"))
         testVorti(decay.string(), "dy_alien");

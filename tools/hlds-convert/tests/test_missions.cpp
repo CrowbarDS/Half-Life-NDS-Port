@@ -30,8 +30,9 @@ using namespace hldstest;
 namespace
 {
     /// A mission played through by two who only do what they can come to
-    /// (MissionPlayer.hpp).
-    void testPlayed(const std::string &decay, const char *map)
+    /// (MissionPlayer.hpp): whether they came to its end, in the order of
+    /// `seed` -- what they do first is chance, and some orders strand them.
+    bool testPlayed(const std::string &decay, const char *map, unsigned seed)
     {
         // (HLDS_PLAY_SOLO: by one, who has both women on one console and
         // moves the one at a time -- as they do here with two.)
@@ -44,7 +45,7 @@ namespace
         if (!t.load(decay, map, 0))
         {
             check(false, (std::string(map) + " cooks").c_str());
-            return;
+            return true;
         }
         if (solo)
         {
@@ -66,6 +67,10 @@ namespace
             coopSoloBegin(t.coop[0]);
         t.begin(0);
         const bool said = std::getenv("HLDS_PLAY_TRACE") != nullptr;
+        int watchFrom = 0, watchTo = -1;
+        if (const char *watch = std::getenv("HLDS_PLAY_WATCH"))
+            std::sscanf(watch, "%d-%d", &watchFrom, &watchTo);
+        std::map<int, int> watched;
         Game &host = t.c[0]->g();
         LogicWorld &w = host.logic;
         struct Who
@@ -121,6 +126,15 @@ namespace
                         playerMove(who[n]->player, still, who[n]->move, kPlayerTick), playerMove(who[n]->player, still, who[n]->move, kPlayerTick);
                 }
                 t.tick();
+                // (HLDS_PLAY_WATCH=5-12: what those records do, as they do it.)
+                for (int r = watchFrom; r <= watchTo && r < w.recordCount; ++r)
+                {
+                    const LogicState &now = w.states[r];
+                    const int is = static_cast<int>(now.move) | now.dead << 4 | now.running << 5 | now.target << 8;
+                    if (int &was = watched[r]; is != was)
+                        std::printf("    %4d.%d s: record %d (kind %d): move %d%s%s, target %d\n", clock / 30, clock % 30 / 3, r, w.records[r].kind,
+                                    static_cast<int>(now.move), now.dead ? ", dead" : "", now.running ? ", running" : "", now.target), was = is;
+                }
                 for (int i = 0; said && i < static_cast<int>(host.view.actorCount); ++i)
                 {
                     const ActorState &a = host.actors.states[i];
@@ -142,6 +156,7 @@ namespace
             int index, player; // (player 2: both)
             Reach::Place at, other;
             std::size_t far;
+            bool leans = false; ///< not in it: against what shuts it off
         };
         std::map<std::pair<int, int>, int> times; // (how often each was done)
         Reach::Ways ways[2];
@@ -151,8 +166,6 @@ namespace
         reach[0].strides = reach[1].strides = wide;
         std::uint64_t stood[2] = {};
         int lastNew = 0, deeds = 0, kills = 0;
-        const char *order = std::getenv("HLDS_PLAY_SEED");
-        const unsigned seed = order != nullptr ? static_cast<unsigned>(std::atoi(order)) : 0u;
         unsigned dice = seed * 7919u;
         const auto put2 = [&](int n, const Reach::Place &at)
         {
@@ -170,6 +183,19 @@ namespace
         {
             for (int k = 0; k < 3; ++k)
                 lo[k] = fxFromInt(record.mins[k]), hi[k] = fxFromInt(record.maxs[k]);
+        };
+        // Is this volume beside whoever stands there, and not where they are?
+        const auto leant = [&](int r, const fx *at)
+        {
+            const auto kind = static_cast<LogicKind>(w.records[r].kind);
+            if (kind != LogicKind::TriggerOnce && kind != LogicKind::TriggerMultiple)
+                return false;
+            fx lo[3], hi[3];
+            boxOfRecord(w.records[r], lo, hi);
+            for (int k = 0; k < 2; ++k)
+                if (at[k] + fxFromInt(16) < lo[k] || at[k] - fxFromInt(16) > hi[k])
+                    return true;
+            return false;
         };
         const auto middle = [](const ActorState &a, fx *out)
         {
@@ -338,6 +364,15 @@ namespace
                         continue;
                     boxOfRecord(record, lo, hi);
                     const Reach::Place *p[2] = {reach[0].touching(lo, hi), reach[1].touching(lo, hi)};
+                    const bool leans = p[0] == nullptr && p[1] == nullptr;
+                    // (One in a doorway that is shut behind it: leant into, from
+                    // less than a stride off. Only if neither can be in it: the
+                    // other may be behind that door.)
+                    if ((kind == LogicKind::TriggerOnce || kind == LogicKind::TriggerMultiple) &&
+                        (record.extra[3] == kForBoth || leans))
+                        for (int n = 0; n < 2; ++n)
+                            if (p[n] == nullptr)
+                                p[n] = reach[n].touching(lo, hi, fxFromInt(24));
                     if (record.extra[3] == kForBoth && kind != LogicKind::ChangeLevel)
                     {
                         if (p[0] != nullptr && p[1] != nullptr)
@@ -349,6 +384,7 @@ namespace
                                                 record.extra[3] != static_cast<std::uint32_t>(n == 0 ? kForSecond : kForFirst)))
                         {
                             put1(Do::Stand, r, n, p[n]);
+                            deed.back().leans = leans;
                             if (kind != LogicKind::TriggerTeleport && kind != LogicKind::TriggerPush)
                                 break;
                         }
@@ -368,6 +404,14 @@ namespace
                     continue;
                 if (!hldata::detail::usableBox(w, record, lo, hi) || (door && used && state.move != MoveState::AtBottom) || !logicMasterAllows(w, r))
                     continue;
+                // (A lift with a cage over its floor: one gets on, the other
+                // works it.)
+                const auto *aboard = rides && kind == LogicKind::Train ? reach[1].upon(record.brush, lo, hi) : nullptr;
+                if (aboard != nullptr)
+                {
+                    put1(Do::Ride, r, 1, aboard);
+                    continue;
+                }
                 for (int n = 0; n < 2; ++n)
                 {
                     const Reach::Place *p = nullptr;
@@ -422,7 +466,8 @@ namespace
                 const auto kind = static_cast<LogicKind>(w.records[i].kind);
                 return kind == LogicKind::TriggerTeleport || kind == LogicKind::TriggerPush;
             };
-            const auto key = [&](const Deed &d) { return std::pair<int, int>(d.index + (d.what == Do::Kill || d.what == Do::Take ? 1000000 : 0), d.what == Do::Take || (d.what == Do::Stand && isSent(d.index)) ? d.player : 0); };
+            // (To have leant against its door is not to have been in it.)
+            const auto key = [&](const Deed &d) { return std::pair<int, int>(d.index + (d.what == Do::Kill || d.what == Do::Take ? 1000000 : d.leans ? 2000000 : 0), d.what == Do::Take || (d.what == Do::Stand && isSent(d.index)) ? d.player : 0); };
             // (HLDS_PLAY_SEED: in some other order. Where something shuts for
             // good behind the first one through, the order is what matters.)
             for (Deed &d : deed)
@@ -520,15 +565,18 @@ namespace
                     who[n]->player.ducked = low;
                     continue;
                 }
-                else if (d.what == Do::Stand && w.records[d.index].brush != kNoBrush)
+                else if (d.what == Do::Stand && (w.records[d.index].brush != kNoBrush || leant(d.index, who[n]->player.origin)))
                 {
                     // (Walked into: that is what a door opens at.)
                     fx lo[3], hi[3];
-                    hldata::detail::usableBox(w, w.records[d.index], lo, hi);
+                    if (w.records[d.index].brush == kNoBrush)
+                        boxOfRecord(w.records[d.index], lo, hi);
+                    else
+                        hldata::detail::usableBox(w, w.records[d.index], lo, hi);
                     // (A door on a hinge: where it hangs, not all it sweeps.)
-                    if (const Brush &built = w.brushes[w.records[d.index].brush]; w.records[d.index].kind == static_cast<std::uint8_t>(LogicKind::DoorRotating))
+                    if (w.records[d.index].kind == static_cast<std::uint8_t>(LogicKind::DoorRotating))
                         for (int k = 0; k < 2; ++k)
-                            lo[k] = fxFromInt(built.mins[k]), hi[k] = fxFromInt(built.maxs[k]);
+                            lo[k] = fxFromInt(w.brushes[w.records[d.index].brush].mins[k]), hi[k] = fxFromInt(w.brushes[w.records[d.index].brush].maxs[k]);
                     // (First along it to its middle, then at it: beside a
                     // doorway the wall is met, not the door.)
                     const int across = hi[0] - lo[0] < hi[1] - lo[1] ? 0 : 1;
@@ -545,6 +593,16 @@ namespace
                         way.rightXY[0] = way.forwardXY[1], way.rightXY[1] = -way.forwardXY[0];
                         run(1, n, way);
                     }
+                    // (Nothing for it: back a step. Left leaning on a lift's
+                    // doors, they are past its edge, and it cannot go.)
+                    if (w.records[d.index].brush == kNoBrush && !w.states[d.index].dead && w.states[d.index].timer < 0)
+                    {
+                        MoveCommand way;
+                        way.forward = 1;
+                        way.forwardXY[across] = lo[across] > was[across] ? -kFxOne : kFxOne, way.forwardXY[1 - across] = 0;
+                        way.rightXY[0] = way.forwardXY[1], way.rightXY[1] = -way.forwardXY[0];
+                        run(8, n, way);
+                    }
                 }
                 else if (d.what == Do::Stand && w.records[d.index].kind == static_cast<std::uint8_t>(LogicKind::TriggerPush))
                 {
@@ -558,6 +616,33 @@ namespace
                     run(60, n, way);
                 }
                 run(d.what == Do::Kill ? 3 : 12);
+                // (Stayed on for as long as it goes, and then: what is there
+                // to be done up here?)
+                if (d.what == Do::Ride && w.records[d.index].kind == static_cast<std::uint8_t>(LogicKind::Train) && w.states[d.index].running)
+                {
+                    for (int f = 0; f < 400 && !over() && w.states[d.index].running; ++f)
+                        run(1);
+                    break;
+                }
+                // (Not left up against something, nor at the edge of a lift
+                // that goes: on its sill, its roof comes down on them, and it
+                // stops.)
+                const fx *stood = who[n]->player.origin;
+                const bool goes = std::any_of(w.records, w.records + w.recordCount,
+                                              [&](const LogicRecord &r)
+                                              {
+                                                  if (r.brush == kNoBrush || r.kind != static_cast<std::uint8_t>(LogicKind::Train) || !w.states[&r - w.records].running)
+                                                      return false;
+                                                  const MoverHull &hull = w.movers[r.brush];
+                                                  return stood[0] > hull.mins[0] && stood[0] < hull.maxs[0] && stood[1] > hull.mins[1] && stood[1] < hull.maxs[1] &&
+                                                         stood[2] > hull.mins[2] && stood[2] < hull.maxs[2] + fxFromInt(40);
+                                              });
+                if (d.what == Do::Stand && d.player != 2 && (d.at.tight || goes) && positionFree(who[n]->move, low, before) &&
+                    std::abs(who[n]->player.origin[0] - was[0]) + std::abs(who[n]->player.origin[1] - was[1]) < fxFromInt(60))
+                {
+                    put(who[n]->player, before);
+                    who[n]->player.ducked = low;
+                }
                 // (A door set going, by what they stood in or pressed: where they
                 // can come to is looked at again, once it has gone its way.)
                 if (doorsNow() != doors)
@@ -771,7 +856,7 @@ namespace
                                 a.script >= 0 ? fxToInt(w.records[a.script].move[1]) : 0, a.script >= 0 ? fxToInt(w.records[a.script].move[2]) : 0, a.health);
             }
         }
-        check(w.pendingChange >= 0 || (w.missionEndMs >= 0 && w.missionWon), (std::string(map) + ": can be played to its end").c_str());
+        return w.pendingChange >= 0 || (w.missionEndMs >= 0 && w.missionWon);
     }
 } // namespace
 
@@ -789,7 +874,16 @@ int main()
     for (const char *map : {"dy_accident1", "dy_accident2", "dy_hazard", "dy_uplink", "dy_dampen", "dy_dorms", "dy_signal", "dy_focus",
                             "dy_lasers", "dy_fubar", "dy_alien"})
         if (one == nullptr || *one == '\0' || std::strcmp(one, map) == 0)
-            testPlayed(decay.string(), map);
+        {
+            // (HLDS_PLAY_SEED: that order and no other. Else up to five are tried.)
+            const char *order = std::getenv("HLDS_PLAY_SEED");
+            bool done = false;
+            if (order != nullptr)
+                done = testPlayed(decay.string(), map, static_cast<unsigned>(std::atoi(order)));
+            for (unsigned seed = 0; order == nullptr && seed < 5 && !done; ++seed)
+                done = testPlayed(decay.string(), map, seed);
+            check(done, (std::string(map) + ": can be played to its end").c_str());
+        }
     if (g_failures == 0)
         std::printf("test_missions: ok\n");
     return g_failures == 0 ? 0 : 1;

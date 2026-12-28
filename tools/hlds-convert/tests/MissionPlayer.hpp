@@ -34,6 +34,7 @@ namespace hldstest
             fx at[3];
             bool crouched;
             bool stride = false; ///< come to by a long stride (strides): one to each 48 units is enough
+            bool tight = false;  ///< up against something, less than a step from anywhere else
         };
         /// Where each place leads, kept from one search to the next: only
         /// what is near something that has moved since is looked at again.
@@ -73,12 +74,25 @@ namespace hldstest
             if (!positionFree(world_, crouched, first.at) && !crouched && positionFree(world_, true, first.at))
                 first.crouched = true;
             add(first);
-            for (std::size_t n = 0; n < places.size() && places.size() < 60000 && !found; ++n)
+            std::size_t n = 0;
+            const auto all = [&]
             {
-                lead(places[n]);
-                const fx *at = places[n].at;
-                found = until != nullptr && std::abs(at[0] - until[0]) < fxFromInt(40) && std::abs(at[1] - until[1]) < fxFromInt(40) &&
-                        std::abs(at[2] - until[2]) < fxFromInt(40);
+                for (; n < places.size() && places.size() < 60000 && !found; ++n)
+                {
+                    lead(places[n], kPlain);
+                    const fx *at = places[n].at;
+                    found = until != nullptr && std::abs(at[0] - until[0]) < fxFromInt(40) && std::abs(at[1] - until[1]) < fxFromInt(40) &&
+                            std::abs(at[2] - until[2]) < fxFromInt(40);
+                }
+            };
+            all();
+            // Then the passages hardly wider than they are, which lie between
+            // two steps. (Last: where a whole step stands is the better place,
+            // not up against a wall, or on the sill of a lift.)
+            for (std::size_t m = 0; m < places.size() && places.size() < 60000 && !found; ++m)
+            {
+                lead(places[m], kTight);
+                all();
             }
         }
         /// ... and what they can come to besides with the other player's help:
@@ -88,9 +102,9 @@ namespace hldstest
             const std::size_t alone = places.size();
             for (std::size_t n = 0; n < places.size() && places.size() < 60000; ++n)
                 if (n >= alone)
-                    lead(places[n]);
+                    lead(places[n], kPlain);
                 else if (!places[n].crouched && other.seen_.count(key(places[n].at)) != 0)
-                    lead(places[n], true);
+                    lead(places[n], kHeld);
         }
         bool has(const Place &p) const { return seen_.count(key(p.at)) != 0; }
         /// The nearest place to a box, whose own box meets it grown by `more`.
@@ -112,6 +126,23 @@ namespace hldstest
                 }
                 if (in && (best == nullptr || off < least))
                     best = &p, least = off;
+            }
+            return best;
+        }
+        /// The nearest place on what moves, `mover`'s own floor under it; null if none.
+        const Place *upon(int mover, const fx *mins, const fx *maxs) const
+        {
+            const Place *best = nullptr;
+            std::int64_t least = 0;
+            for (const Place &p : places)
+            {
+                if (p.at[0] < mins[0] || p.at[0] > maxs[0] || p.at[1] < mins[1] || p.at[1] > maxs[1] || p.at[2] < mins[2])
+                    continue;
+                const fx under[3] = {p.at[0], p.at[1], p.at[2] - fxFromInt(3)};
+                const Trace tr = traceAll(world_, p.crouched, p.at, under);
+                const std::int64_t dx = fxToInt(p.at[0] - (mins[0] + maxs[0]) / 2), dy = fxToInt(p.at[1] - (mins[1] + maxs[1]) / 2);
+                if (tr.hit && tr.mover == mover && (best == nullptr || dx * dx + dy * dy < least))
+                    best = &p, least = dx * dx + dy * dy;
             }
             return best;
         }
@@ -176,12 +207,18 @@ namespace hldstest
             ways_.stood = std::move(now);
         }
         /// Everywhere a place leads: as it was found before, or looked for.
-        void lead(Place p, bool held = false) // (a copy: the list grows)
+        enum How
+        {
+            kPlain,
+            kHeld, ///< from on top of the other player
+            kTight ///< as far as there is room, where there is none for a step
+        };
+        void lead(Place p, How how) // (a copy: the list grows)
         {
             std::uint64_t k = p.crouched ? 14695981039346656037ull : 1099511628211ull;
             for (int a = 0; a < 3; ++a)
                 k = (k ^ static_cast<std::uint32_t>(p.at[a])) * 1099511628211ull, k ^= k >> 29;
-            k = (k & ~std::uint64_t(1)) | (held ? 1 : 0);
+            k = (k & ~std::uint64_t(3)) | static_cast<unsigned>(how);
             auto [it, fresh] = ways_.known.try_emplace(k);
             typename Ways::Way &way = it->second;
             if (fresh || !std::equal(p.at, p.at + 3, way.from.at) || p.crouched != way.from.crouched)
@@ -189,8 +226,10 @@ namespace hldstest
                 way.from = p;
                 way.to.clear();
                 to_ = &way.to;
-                if (held)
+                if (how == kHeld)
                     above(p);
+                else if (how == kTight)
+                    tight(p);
                 else
                     around(p);
                 to_ = nullptr;
@@ -285,6 +324,18 @@ namespace hldstest
                         drop(off, true);
                 }
             }
+        }
+        void tight(const Place &p)
+        {
+            for (const auto &way : kWay)
+            {
+                const fx to[3] = {p.at[0] + fxFromInt(way[0]), p.at[1] + fxFromInt(way[1]), p.at[2]};
+                fx end[3];
+                if (!clear(p.crouched, p.at, to, end) && std::max(std::abs(end[0] - p.at[0]), std::abs(end[1] - p.at[1])) >= fxFromInt(6))
+                    drop(end, p.crouched);
+            }
+            for (Place &q : *to_)
+                q.tight = true;
         }
         void around(const Place &p)
         {

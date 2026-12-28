@@ -350,18 +350,26 @@ namespace
             const fx eye[3] = {her.origin[0], her.origin[1], her.origin[2] + her.viewHeight};
             // (Not past the player, whom she would not fire by.)
             const std::uint16_t toPlayer = fxAtan2Turns(g.player.origin[1] - eye[1], g.player.origin[0] - eye[0]);
-            fx best = 0, way[2] = {0, 0};
+            // (With nothing before it there, lower than her eye: the edge of
+            // what she stands on may hide it.)
+            int off = 0;
+            fx way[2] = {0, 0};
             for (int n = 0; n < 16; ++n)
             {
                 fx s, c;
                 fxSinCos(static_cast<std::uint16_t>(n * 4096), s, c);
-                const fx end[3] = {eye[0] + c * 400, eye[1] + s * 400, eye[2]};
-                const fx open = static_cast<fx>(traceShot(g.move, eye, end).fraction >> 10);
-                if (open > best && std::abs(static_cast<std::int16_t>(n * 4096 - toPlayer)) > 8000)
-                    best = open, way[0] = c, way[1] = s;
+                if (std::abs(static_cast<std::int16_t>(n * 4096 - toPlayer)) <= 8000)
+                    continue;
+                for (int at = 250; at > off && at >= 40; at -= 30)
+                {
+                    const fx past[3] = {eye[0] + c * (at + 40), eye[1] + s * (at + 40), eye[2]};
+                    const fx there[3] = {eye[0] + c * at, eye[1] + s * at, her.origin[2] - fxFromInt(24)};
+                    if (traceShot(g.move, eye, past).fraction < kFractionOne || traceShot(g.move, eye, there).fraction < kFractionOne)
+                        continue;
+                    off = at, way[0] = c, way[1] = s;
+                }
             }
-            const int room = static_cast<int>((static_cast<std::int64_t>(best) * 400) >> 20);
-            const int away = which == kClose ? 40 : std::min(room - 40, 250);
+            const int away = which == kClose ? 40 : off;
             check(away >= 40, name("(there is room about her)").c_str());
             if (away < 40)
                 return;
