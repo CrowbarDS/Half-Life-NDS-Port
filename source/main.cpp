@@ -3865,6 +3865,7 @@ int main(int argc, char *argv[])
                         hlrt::sound.ui(hlrt::netGame.soloSwitch() ? hldata::kUiSoundTick : hldata::kUiSoundDeny);
 #endif
 #endif
+                    hlrt::game.autoaim = settings.autoaim;
                     hlrt::game.frame(elapsed);
                     achievements.frame();
                     return true;
