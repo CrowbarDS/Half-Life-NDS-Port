@@ -554,6 +554,10 @@ namespace
                   has(hldata::kGameHalfLife, "c1a4_dome") && has(hldata::kGameBlueShift, "c1a4_dome") &&
                   has(hldata::kGameHunger, "nm_pic5") && !has(hldata::kGameHalfLife, "nm_pic5"),
               "each game has its own textures finer");
+        const std::vector<std::string> shiftDsi = sharpTextures(hldata::kGameBlueShift, true);
+        const auto finer = [&](const char *name) { return std::count(shiftDsi.begin(), shiftDsi.end(), name) == 1; };
+        check(finer("signc1a1_1") && finer("lab1_flr4d") && !finer("ba_propaganda1") && !has(hldata::kGameBlueShift, "signc1a1_1"),
+              "Blue Shift's map of the facility and its seal are finer on a DSi, not its posters");
         const std::vector<std::string> decaySigns = sharpTextures(hldata::kGameDecay, true);
         check(sharpTextures(hldata::kGameDecay).empty() && decaySigns.size() == 8 &&
                   std::count(decaySigns.begin(), decaySigns.end(), "tram_map_01") == 1 &&

@@ -182,8 +182,9 @@ namespace hlds
     /// Half-Life: c2a5g's paper screen of the place the mortars fall on,
     /// c1a4b's silo D; c1a0's and the others' lab walls. Blue Shift: the
     /// tram's map of routes, ba_hazard2's dome (c1a4f's too); ba_security2's
-    /// posters, the teleport's and the power plant's gauges, ba_maint's lab
-    /// wall. Opposing Force: op4ctf_power's direction boards; of3a4's and
+    /// map of the facility and the seal on its floor (not its posters: what
+    /// they were given was taken from those two); the teleport's and the
+    /// power plant's gauges, ba_maint's lab wall. Opposing Force: op4ctf_power's direction boards; of3a4's and
     /// the others' lab walls, of3a6's warning. They Hunger: its posters,
     /// pictures and signs. Decay: dy_dorms' map of the tram, the signs of
     /// dy_dampen, dy_uplink and dy_alien. (Not its posters: on a screen 256
@@ -195,9 +196,8 @@ namespace hlds
         {"c1a4_dome", kSharpHalfLife | kSharpBlueShift},
         {"tram_map_01", kSharpBlueShift},
         {"tram_map_01", kSharpDecay, true},
-        {"ba_propaganda1", kSharpBlueShift, true},
-        {"ba_propaganda2", kSharpBlueShift, true},
-        {"ba_propaganda3", kSharpBlueShift, true},
+        {"signc1a1_1", kSharpBlueShift, true},
+        {"lab1_flr4d", kSharpBlueShift, true},
         {"ba_pguage", kSharpBlueShift, true},
         {"ba_power_03", kSharpBlueShift, true},
         {"c1a0_labw8", kSharpHalfLife | kSharpBlueShift, true},
