@@ -149,6 +149,7 @@ namespace hlrt
             return false;
         }
         coop_->solo = solo_;
+        game.cheats = Cheats(); // (kept from here on, whatever mission is gone on to or back to)
         hostBegun(settings.playerName());
         soloNames();
         return true;
@@ -172,7 +173,7 @@ namespace hlrt
 
     bool NetGame::soloSwitch()
     {
-        if (!solo() || phase_ != Phase::Playing || !coopSoloMay(match_, game.logic, player.state))
+        if (!solo() || phase_ != Phase::Playing || player.noclip || !coopSoloMay(match_, game.logic, player.state))
             return false;
         std::swap(camera.yaw, coop_->yaw);
         std::swap(camera.pitch, coop_->pitch);
@@ -409,10 +410,12 @@ namespace hlrt
         if (mission >= 0)
         {
             // (The book's are Gina's and Colette's, whoever played them.)
+            // (With the cheats let through, it is won, and that is all.)
+            const bool graded = result.graded && !(solo() && settings.cheats);
             const MissionGrades hers[2] = {result.grades[match_.seat(0)], result.grades[match_.seat(1)]};
-            for (int w = 0; result.graded && w < 2; ++w)
+            for (int w = 0; graded && w < 2; ++w)
                 missionNews_ |= hers[w].whole < missionBook_.best[mission][w] ? 1u << w : 0u;
-            missionNews_ |= missionBook_.won(mission, result.graded ? hers : nullptr) ? 4u : 0u;
+            missionNews_ |= missionBook_.won(mission, graded ? hers : nullptr) ? 4u : 0u;
             missionBook_.crc = missionBookCrc(missionBook_);
             const std::string path = missionBookPath(), beside = path + ".new";
             global.makeGameSaves();
@@ -767,7 +770,9 @@ namespace hlrt
 #endif
         if (!missionTaken_ && missionResult() != nullptr)
             missionTake();
-        if (isHost() && match_.isCoop() && !coopHeld(match_) && !SaveGame::busy() && coopKeepDue(match_, game.logic, player.state, ms))
+        // (Nor while the player flies through walls: there is no coming back
+        // to a place inside one.)
+        if (isHost() && match_.isCoop() && !player.noclip && !coopHeld(match_) && !SaveGame::busy() && coopKeepDue(match_, game.logic, player.state, ms))
             missionDue_ = true;
     }
 

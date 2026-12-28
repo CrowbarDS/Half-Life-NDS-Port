@@ -1291,7 +1291,7 @@ namespace hlrt
         // Time slowed or hurried (host_timescale): the sixtieths run are the
         // scaled ones, a part left over carried to the next frame. A frame
         // with none to run still turns the view.
-        if (cheats.timescale != 256 && !netGame.playing())
+        if (cheats.timescale != 256 && (!netGame.playing() || netGame.solo()))
         {
             const int total = vblanks * cheats.timescale + slowCarry_;
             slowCarry_ = total & 255;

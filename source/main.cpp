@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <ctime>
 
 #include "HlFullGuest.hpp"
@@ -2320,6 +2321,33 @@ namespace
 #endif
     }
 
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+    /// What goes somewhere else, of a mission played by one: it is begun as
+    /// a match is, and keeps its own checkpoints. False: any other command,
+    /// which does what it does in a campaign.
+    bool missionCommand(const hldata::CommandLine &line, std::string &said)
+    {
+        using hldata::Command;
+        switch (line.command)
+        {
+        case Command::Map:
+        case Command::ChangeLevel:
+        {
+            const std::vector<std::string> &maps = hlrt::netGame.maps();
+            if (std::find(maps.begin(), maps.end(), line.args[0]) != maps.end())
+                hlrt::netGame.missionOver(line.args[0]);
+            else
+                said = line.args[0][0] == '\0' ? "map <mission>: dy_accident1..." : "no such mission on the card";
+            return true;
+        }
+        case Command::Restart: hlrt::netGame.missionOver(currentMap.c_str()); return true;
+        case Command::Load:    hlrt::netGame.missionLost(currentMap.c_str()); return true;
+        case Command::Save:    said = "a mission saves by itself"; return true;
+        default:               return false;
+        }
+    }
+#endif
+
     /// The COMMAND line: a line typed on the pause menu's keyboard, read as
     /// the game's own console reads it (shared/HlCommands.hpp), and done.
     /// Returns what there is to say about it (shown where the pad is, until
@@ -2339,8 +2367,12 @@ namespace
             return std::string(text);
         };
         // (Not in a game between consoles: nobody there may cheat.)
-        if (hlrt::netGame.playing())
+        if (hlrt::netGame.playing() && !hlrt::netGame.solo())
             return "not in a game between consoles";
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+        if (std::string mission; hlrt::netGame.solo() && missionCommand(line, mission))
+            return mission;
+#endif
         // What the game would only let through with sv_cheats on: here, with
         // the Cheats setting (Cheater was earned as it was turned on).
         if (hldata::commandIsCheat(line.command) && !settings.cheats)
@@ -3523,7 +3555,12 @@ int main(int argc, char *argv[])
                 leavingAbandoned = true;
                 // (A match is played straight too: nothing of the COMMAND
                 // line's comes into it.)
+                // (A mission played by one is the player's own, as a campaign
+                // is: gone back to or on from, their cheats stay as they were.)
+                [[maybe_unused]] const hldata::Cheats cheats = hlrt::game.cheats;
                 freshSession();
+                if (hlrt::netGame.solo())
+                    hlrt::game.cheats = cheats;
                 holdLoad = true;
 #if HLDS_WITH(DECAY)
                 // (A mission come back to: what it had come to, before its

@@ -1346,6 +1346,12 @@ Milestone 11, "levels of detail".
 - The pause menu: RESUME, QUICK SAVE, SAVE GAME, LOAD GAME, NEW GAME (asks
   first), OPTIONS, ACHIEVEMENTS, COMMAND. Buttons act when the stylus is
   lifted from them. The command line has a keyboard of the port's own.
+  COMMAND is on the pause page of a mission of Decay's played alone too:
+  there `map` and `restart` begin a mission as the list of them does, `load`
+  goes back to its last checkpoint, and `save` does nothing (`missionCommand`,
+  `source/main.cpp`). Its cheats last from one mission to the next; flying
+  (`noclip`), no checkpoint is made and the other woman cannot be taken; and a
+  mission won with Cheats on opens the next but is given no grade.
 - OPTIONS, the saves and the achievements are **sheets** (`Menu::sheetFrame`,
   `source/ui/Menu.cpp`): a page at a time between < > (OPTIONS: SOUND,
   GRAPHICS, CONTROLS, TOUCH AIM, BUTTONS, OTHER), its rows to touch in a

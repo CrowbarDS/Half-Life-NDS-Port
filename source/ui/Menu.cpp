@@ -377,6 +377,9 @@ namespace hlrt
 #endif
                                      {Kind::Button, kOptions, ui::txt::menu::Options},
 #if HLDS_WITH(DECAY)
+#ifndef HLDS_CHILD
+                                     {Kind::Button, kCommand, ui::txt::menu::Command},
+#endif
                                      {Kind::Button, kEndMatch, "END MISSION"},
 #else
                                      {Kind::Button, kEndMatch, ui::txt::menu::EndMatch},
@@ -560,6 +563,8 @@ namespace hlrt
                    // (One or the other, while the match is on.)
                    (id == kSpectate && (HLDS_WITH(DECAY) || !netGame.playing() || netGame.watching() || netGame.match().over)) ||
                    (id == kPlayAgain && (!netGame.playing() || !netGame.watching() || netGame.match().over)) ||
+                   // (COMMAND: for who plays alone, Decay's missions too.)
+                   (id == kCommand && netGame.playing() && !netGame.solo()) ||
 #endif
                    // (MIC: here when the room's microphones are open.)
                    (id == kMic && (childConsole || !netGame.openMic()));
@@ -6170,6 +6175,8 @@ namespace hlrt
                 drawText(canvas, plain, 248, kLogTop, "^", inkFor(plain, kUiOrange));
         };
         canvas.clear();
+        // (The pause page of a mission has the players' colours there.)
+        touchCanvas.tint(1, 0, 2, 24, nullptr);
         said();
         keyboard.draw();
         // The line given: said above, run, and what it said said too.
