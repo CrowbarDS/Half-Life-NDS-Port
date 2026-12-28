@@ -3414,9 +3414,11 @@ person the rest.
 
 ### Its textures
 
-Only a DSi plays Decay, and its maps are crowded with models, so its textures
-are planned by rules of their own (`decay` in `Converter.cpp`); the other
-games' maps come out as they did:
+Decay's maps are crowded with models that have large skins, so their textures
+are planned by rules of their own. The PlayStation 2 disc's Half-Life and any
+game converted with its high-definition models have the same crowd and the same
+rules (`tight` in `Converter.cpp`). The weapons' rule and the sharper signs are
+Decay's alone. Other maps come out as they did:
 
 - The budget is what banks A and C hold less what the console was measured to
   keep of them (`kDecayTexelBudget`). The player's skin is not counted, as it

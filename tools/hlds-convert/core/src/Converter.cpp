@@ -600,6 +600,9 @@ namespace hlds
         const bool decay = options_.game == hldata::kGameDecay;
 
         BspFile bsp;
+        // (... and so have the textures of whatever has a crowd of large skins
+        // beside them: Decay's, the disc's, a high definition pack's.)
+        const bool tight = madeForPs2() || !options_.hdDir.empty();
         if (!bsp.load(bspPath, result.error))
             return result;
         if (isHeavyMap(result.name))
@@ -1468,7 +1471,7 @@ namespace hlds
         const int alphaBudget = (airMap ? kSentAlphaTexelBudget : kAlphaTexelBudget) - markExtra;
         const int spriteBudget = airMap ? kSentSpriteTexelBudget : kSpriteTexelBudget;
         const int passBudget =
-            airMap ? kGuestTexelBudget - markExtra : decay ? kDecayTexelBudget : kSinglePassTexelBudget;
+            airMap ? kGuestTexelBudget - markExtra : tight ? kDecayTexelBudget : kSinglePassTexelBudget;
         result.markSheetHeight = markSheet.height;
         result.markCells = markSheet.cellsUsed;
         result.markOwnWanted = markSheet.ownWanted;
@@ -1485,7 +1488,7 @@ namespace hlds
         result.models = static_cast<int>(models.size());
         result.modelTexelKb = modelTexels / 1024;
 
-        const int skyPlain = decay && !skyName.empty() ? plainSkySides(skyFolder(options_, skyName), skyName) : 0;
+        const int skyPlain = tight && !skyName.empty() ? plainSkySides(skyFolder(options_, skyName), skyName) : 0;
         int skyOnlyTexels = 0, skyColours = 0;
         for (int side = 0; side < 6 && !skyName.empty(); ++side)
         {
@@ -1500,7 +1503,7 @@ namespace hlds
         streamOptions.sharp = &sharp;
         streamOptions.dsiSharp = &dsiSharp;
         streamOptions.enabled = options_.streamTextures;
-        streamOptions.coloursByRound = decay;
+        streamOptions.coloursByRound = tight;
         const TextureNeeds textureWants = textureNeeds(bsp, brushes, findHiddenTextures(bsp, wads));
         // What each leaf sees all round, the streamed textures' sizes are
         // planned by (planTextures): what one place asks for, not all its
@@ -1534,7 +1537,7 @@ namespace hlds
         // breaks comes apart into: a few pixels on the screen, half as many
         // colours or fewer. There are up to thirty of them on a map.)
         auto coloursOf = [&](int texels, int colours)
-        { return decay && texels <= kDecaySmallSkinTexels ? std::min(colours, kDecaySmallSkinColours) : colours; };
+        { return tight && texels <= kDecaySmallSkinTexels ? std::min(colours, kDecaySmallSkinColours) : colours; };
         auto setSkinColours = [&](int colours)
         {
             skinColours = colours;
@@ -1557,7 +1560,7 @@ namespace hlds
         {
             int texels = modelTexels;
             const std::size_t inHand = largestHeld();
-            for (std::size_t m = 0; decay && m < models.size(); ++m)
+            for (std::size_t m = 0; tight && m < models.size(); ++m)
             {
                 if (models[m].indexed.width != 0)
                     texels -= residentOf(m);
@@ -1591,7 +1594,7 @@ namespace hlds
             setSkinColours(kModelSkinColours);
         // (Decay: nor do the skins keep all of theirs where the walls have
         // to go with fewer for it.)
-        if (decay && plan.fits && skinColours == kModelSkinColours && plan.texelsPerColour > 16)
+        if (tight && plan.fits && skinColours == kModelSkinColours && plan.texelsPerColour > 16)
         {
             setSkinColours(kModelSkinColours / 2);
             const TexturePlan fewer = planFor(streamOptions.enabled ? passBudget : kWorldTexelBudget);
@@ -1612,7 +1615,7 @@ namespace hlds
             for (int attempt = 0; attempt < 3 && extra >= kMinExtraSkinTexels; ++attempt, extra /= 2)
             {
                 fitSkins(mapSkinTexels + extra);
-                if (decay)
+                if (tight)
                     setSkinColours(skinColours);
                 const TexturePlan larger = planFor(passBudget);
                 if (larger.fits && larger.pvsWorstViewTexels >= plan.pvsWorstViewTexels && larger.shrunk <= plan.shrunk)
@@ -1621,7 +1624,7 @@ namespace hlds
                     break;
                 }
                 fitSkins(mapSkinTexels);
-                if (decay)
+                if (tight)
                     setSkinColours(skinColours);
             }
         }
@@ -1756,8 +1759,8 @@ namespace hlds
                 told.spareSkins += spare;
                 if (heldModel(m) && m != inHand)
                     continue;
-                if (!decay || models[m].indexed.width == 0)
-                    (m == inHand ? told.heldSkin : told.skins) += residentOf(m) * (decay && m == inHand ? 2 : 1);
+                if (!tight || models[m].indexed.width == 0)
+                    (m == inHand ? told.heldSkin : told.skins) += residentOf(m) * (tight && m == inHand ? 2 : 1);
                 told.models.push_back({models[m].name, models[m].atlas.width, models[m].atlas.height, halvable(m) ? 1 : 0,
                                        coloursOf(residentOf(m), skinColours), residentOf(m) + spare});
             }

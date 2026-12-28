@@ -48,7 +48,8 @@ namespace hlds
     /// ... for a console sent the map, which keeps bank D out of its texture
     /// memory: what all of them had before (guestTexturePlan).
     inline constexpr int kGuestTexelBudget = 720 * 1024;
-    /// ... and for Decay's, which only a DSi plays: all that banks A and C
+    /// ... and for maps with a crowd of large skins (Decay's, the PlayStation 2
+    /// disc's, a high definition pack's): all that banks A and C
     /// hold, less what the console was measured to keep of them itself (88 to
     /// 91K on each of its maps; fewer than half of it before a map's own).
     /// Of a map planned by it, the player's skin is not counted (it is in
