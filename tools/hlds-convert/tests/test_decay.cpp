@@ -473,7 +473,7 @@ namespace
                          "accuracyc", "30"});
         room.brushes.push_back(end);
         room.extraEntities = make({"classname", "trigger_enddecay", "targetname", "decay_player1_dead", "spawnflags", "1",
-                                   "message", "SHE IS DEAD", "duration", "8"});
+                                   "message", "SHE IS DEAD", "duration", "8", "success", "1"});
         Globals globals;
         auto g = cook(room, {}, &globals);
         const int won = g->ok ? g->recordOfKind(LogicKind::MissionEnd) : -1;
@@ -481,6 +481,8 @@ namespace
         check(won >= 0 && lost >= 0 && won != lost, "end: both cooked");
         if (won < 0 || lost < 0 || won == lost)
             return;
+        check((g->view.logic[won].extra[2] & kMissionWon) != 0 && (g->view.logic[lost].extra[2] & kMissionWon) == 0,
+              "end: one of them dead is no success, whatever the map says");
         const LogicRecord &record = g->view.logic[won];
         check(record.auxCount == 3, "end: its three marks");
         if (record.auxCount == 3)

@@ -5350,10 +5350,13 @@ namespace hlds
                 record.extra[0] = static_cast<std::uint32_t>(std::max(0, millis(numberKey(entity, "duration"))));
                 const std::string said(entity.value("message"));
                 record.extra[1] = said.empty() ? 0xFFFFFFFFu : addMessage(said, 0);
-                record.extra[2] = (numberKey(entity, "success") != 0 ? kMissionWon : 0u) |
-                                  ((spawnflags & 2) ? kMissionStays : 0u) |
-                                  (entity.value("targetname") == "decay_player1_dead" ? kMissionFirstDead : 0u) |
-                                  (entity.value("targetname") == "decay_player2_dead" ? kMissionSecondDead : 0u);
+                // (The PC version's Uplink has the ends for either of them
+                // dead marked as a success, as its own end is.)
+                const bool firstDead = entity.value("targetname") == "decay_player1_dead";
+                const bool secondDead = entity.value("targetname") == "decay_player2_dead";
+                record.extra[2] = (numberKey(entity, "success") != 0 && !firstDead && !secondDead ? kMissionWon : 0u) |
+                                  ((spawnflags & 2) ? kMissionStays : 0u) | (firstDead ? kMissionFirstDead : 0u) |
+                                  (secondDead ? kMissionSecondDead : 0u);
                 for (const char *mark : {"wounds", "kills", "accuracy"})
                 {
                     std::uint32_t packed = 0;
