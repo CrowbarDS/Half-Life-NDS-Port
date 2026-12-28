@@ -44,7 +44,8 @@ THE MANIFEST (JSON):
   mode: "code" (the files' code and constants: their data and zeroed data
   stay in the program), "full" (all of the files), "bss" (zeroed data only,
   HL_OVL_BSS). sizer: the overlay the region is sized by -- it must be the
-  largest (so that, say, the menus never decide a map's memory). gate, load:
+  largest (so that, say, a rare page never decides a map's memory); a region
+  with none is as large as whichever is. gate, load:
   the start of the mangled names of hlrt::ovl::missing, and of
   hlrt::ovl::load and tryLoad.
 
@@ -59,8 +60,8 @@ THE RULES (check):
   R2  no overlay refers to another of its region.
   R3  an overlay function whose address is taken is a declared callback.
   R4  an overlay never calls ovl::load or tryLoad (it would replace itself).
-  R5  each region ends at or before __end__, aligned to 32; its sizer is
-      its largest overlay.
+  R5  each region ends at or before __end__, aligned to 32; its sizer, if
+      it names one, is its largest overlay.
 
 PACK (little-endian): "HLOV", u16 version (1), u16 count, 8 bytes program
 ID, u32 0, pad to 32; then per overlay 48 bytes: name[16] (NUL padded),
@@ -128,9 +129,9 @@ class Region:
             raise ValueError('region name %r' % self.name)
         self.overlays = [Overlay(self, i, o) for i, o in enumerate(d['overlays'])]
         sizers = [o for o in self.overlays if o.sizer]
-        if len(sizers) != 1:
-            raise ValueError('region %s: exactly one overlay is its sizer' % self.name)
-        self.sizer = sizers[0]
+        if len(sizers) > 1:
+            raise ValueError('region %s: one overlay at most is its sizer' % self.name)
+        self.sizer = sizers[0] if sizers else None
 
 
 class Manifest:
@@ -286,7 +287,7 @@ def make_ld(template, manifest):
     for r in manifest.regions:
         text += '\nASSERT(__ovl_%s_end <= __end__, "overlay region %s ends after __end__");\n' % (r.name, r.name)
         for o in r.overlays:
-            if o is not r.sizer:
+            if r.sizer is not None and o is not r.sizer:
                 text += ('ASSERT(__ovl_%s_end <= __ovl_%s_end, "overlay %s is larger than %s, which sizes the region");\n'
                          % (o.name, r.sizer.name, o.name, r.sizer.name))
     return text
@@ -615,6 +616,8 @@ def check(elf, map_text, manifest):
             errors.append('R5 region %s starts at %08x, not 32-aligned' % (r.name, start))
         if rend > end:
             errors.append('R5 region %s ends at %08x, after __end__ %08x' % (r.name, rend, end))
+        if r.sizer is None:
+            continue
         sizer = elf.value('__ovl_%s_end' % r.sizer.name)
         for o in r.overlays:
             if elf.value('__ovl_%s_end' % o.name) > sizer:
@@ -1114,6 +1117,10 @@ def self_test():
     except ValueError:
         pass
     expect(make_ld(_TEMPLATE, Manifest({})) == _TEMPLATE, 'no overlays: the script unchanged')
+    free = make_ld(_TEMPLATE, Manifest({'regions': [{'name': 'A', 'overlays': [
+        {'name': 'one', 'mode': 'code', 'files': ['*/one.cpp.o']}, {'name': 'buf', 'mode': 'bss'}]}]}))
+    expect('MAX((__ovl_one_end' in free and 'which sizes the region' not in free,
+           'a region that names no sizer is as large as the larger')
     lib = Manifest({'regions': [{'name': 'A', 'overlays': [
         {'name': 'lib', 'mode': 'full', 'files': ['*libw.a:proto.c.o']},
         {'name': 'buf', 'mode': 'bss', 'sizer': True}]}]})
@@ -1128,7 +1135,7 @@ def self_test():
            'the specs name the new script, and the memory map still')
     hdr = make_header(m, 'm.json')
     expect('X(One, one, A, 1)' in hdr and 'X(Buf, buf, A, 0)' in hdr and 'HL_OVL_COUNT 3' in hdr, 'the list header')
-    for bad in ({'regions': [{'name': 'A', 'overlays': [{'name': 'x'}]}]},
+    for bad in ({'regions': [{'name': 'A', 'overlays': [{'name': 'x', 'sizer': True}, {'name': 'y', 'sizer': True}]}]},
                 {'regions': [{'name': 'A', 'overlays': [{'name': 'x', 'mode': 'bss', 'files': ['a'], 'sizer': True}]}]}):
         try:
             Manifest(bad)

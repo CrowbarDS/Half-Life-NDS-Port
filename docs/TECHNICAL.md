@@ -2728,8 +2728,10 @@ begins. BlocksDS has no overlays; these are the port's own
 
 - **The manifest** (`OVERLAYS` in `build.py`) names each region's overlays:
   whole files, or a function or variable put in one with `HL_OVL_CODE(name)`
-  / `HL_OVL_BSS(name)`. A region is as large as its largest overlay, which
-  the manifest names (its *sizer*): the rest is what it saves.
+  / `HL_OVL_BSS(name)`. A region is as large as its largest overlay: the rest
+  is what it saves. The manifest may name that one (its *sizer*), and the
+  link fails if another outgrows it; region A names none, as which of its two
+  is the larger depends on the game.
 - **The link.** `tools/ovl.py ld` makes the linker script from the
   installed BlocksDS one, with the regions put just before `__end__` (so the
   report's margin counts them once) and each loaded overlay in a program
@@ -2741,8 +2743,8 @@ begins. BlocksDS has no overlays; these are the port's own
   function of its own (`HL_OVL_GATED`) that checks the overlay is there or
   halts naming it (`HL_OVL_GATE`); its data never points into one; an
   overlay never refers to another of its region nor loads one; no static
-  constructors, exception tables or `atexit` in one; and the sizer is the
-  largest. The interrupt walk (`tools/irq-divider.py`) fails a handler that
+  constructors, exception tables or `atexit` in one; and a sizer that is
+  named is the largest. The interrupt walk (`tools/irq-divider.py`) fails a handler that
   reaches a region -- but an overlay's own handler, installed only while it
   is loaded, may reach that overlay (`OVERLAY_HANDLERS`) -- and tells a
   region's overlays apart by their sections, as they share its addresses;
@@ -2775,7 +2777,7 @@ begins. BlocksDS has no overlays; these are the port's own
 | Region | Overlay | What | Size (2026-11-29) |
 |---|---|---|---|
 | A | `front` | the front end's own: PROFILE's picture (`ProfileViewBody.cpp`), SEND THE GAME (`DlSendBody.cpp`), HOST's and the lobby's work and text, the lobby's map card (`MapCard::show`), the demo server's, ONLINE SETTINGS' pages and `wifi.ini`'s reading and writing (`HL_OVL_CODE(front)`) | 56,800 B |
-| A | `map` (sizer) | the map's archive index (`Global.cpp`'s `mapIndex`) and the display's pictures (`HudDraw.arm.cpp`) | 57,344 B |
+| A | `map` | the map's archive index (`Global.cpp`'s `mapIndex`) and the display's pictures (`HudDraw.arm.cpp`) | 57,344 B |
 | B | `save` | the saves' work (`SaveGameBody.cpp`, with the shared save files' code it brings) | 34,304 B |
 | B | `match` (sizer) | a match's scores, vote and end screens (`BottomScreen.cpp`), its vote and next map (`NetGame.cpp`), the host's map picture (`main.cpp`'s `previewPixels`, zeroed) | 38,080 B |
 | B | `intro` | the Valve intro (`HudDraw::playIntro`) and the manifest's reading (`ManifestBody.cpp`): at start-up and when the game changes | 7,296 B |
@@ -2785,7 +2787,7 @@ begins. BlocksDS has no overlays; these are the port's own
 map is mounted (none of it is shown beside one). Leaving `front` closes the
 picture and ends a sending; `map` may not leave while its archive is
 mounted, and the title lets that go once no level is loaded. The front end
-may grow to `map`'s size at no cost to a map. A switch in a function of an
+may grow to `map`'s size at no cost to a map; past it, a map pays for it. A switch in a function of an
 overlay is built without a table of where its cases are
 (`optimize("no-jump-tables")`): that table would be in the program's data,
 pointing into the overlay.

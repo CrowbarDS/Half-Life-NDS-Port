@@ -240,16 +240,16 @@ IRQ_STACK_ARM7 = 1536
 import json
 import ovl
 # Region A: the front end's code (front) and what only a mounted map uses
-# (map: its archive's index, and the display's pictures), which is the
-# larger -- the region is the map's size, and the front end may grow to it
-# at no cost to a map's heap. The program reaches either only through its
+# (map: its archive's index, and the display's pictures) -- about as large as
+# each other, which is the larger being each game's own: what is added to
+# either counts against a map's heap past the other's size. The program reaches either only through its
 # gates (source/render/ProfileView.cpp, source/Global.cpp,
 # source/render/HudDraw.arm.cpp).
 OVERLAYS = {'regions': [
     {'name': 'A', 'overlays': [
         {'name': 'front', 'id': 'Front', 'mode': 'code',
          'files': ['*/source/render/ProfileViewBody.cpp.o', '*/source/net/DlSendBody.cpp.o'] if NET else []},
-        {'name': 'map', 'id': 'Map', 'mode': 'bss', 'sizer': True},
+        {'name': 'map', 'id': 'Map', 'mode': 'bss'},
     ]},
     # Region B: the saves' work (save: the front end's and single play's) and
     # what only a match between consoles uses (match) -- a match keeps no
