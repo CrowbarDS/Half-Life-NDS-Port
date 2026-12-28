@@ -48,6 +48,10 @@ namespace hlds::install
         /// Force's "gearbox"), each with its first map and its training's.
         /// (Opposing Force is a DSi's only: HlGame.hpp's dsiOnly.)
         std::vector<std::filesystem::path> expansions;
+        /// The PlayStation 2 version (hlds/Ps2Disc.hpp). As it is on its
+        /// disc (`onDisc`), `valve` is the disc's root, and what it holds is
+        /// known once it is unpacked (DiscImage.hpp's unpackGame).
+        bool ps2 = false, onDisc = false;
         /// The disc image it was copied from, if it came from one: `valve`
         /// is then the copy's (DiscImage.hpp).
         std::filesystem::path image;
@@ -56,7 +60,8 @@ namespace hlds::install
     /// ("Half-Life"), an expansion's folder (the valve folder beside it is
     /// looked at), or something else. A valve folder without Half-Life's maps
     /// will do with an expansion beside it: what the expansion lacks is in
-    /// it. Names are compared without case.
+    /// it. Names are compared without case. The PlayStation 2 disc's root (or
+    /// its own VALVE folder) will do too: that is a game still to be unpacked.
     GameFolder checkGame(const std::filesystem::path &folder);
     /// ... the same, of a folder in `source` (a disc image's).
     GameFolder checkGameIn(const GameSource &source, const std::filesystem::path &folder);
@@ -199,6 +204,9 @@ namespace hlds::install
     /// Game `game`'s maps on the card whose root is `card`, by their
     /// archives: lower-case, sorted.
     std::vector<std::string> mapsOnCard(const std::filesystem::path &card, int game);
+    /// Whose maps of game `game` those are (HlGame.hpp's kEdition*: the PC's
+    /// or its PlayStation 2 version's), by their manifest; -1 without one.
+    int editionOnCard(const std::filesystem::path &card, int game);
     /// The maps of a game the card has after an install, `chosen` given
     /// and `onCard` there before: sorted, each once.
     std::vector<std::string> mapsAfter(CardMode mode, const std::vector<std::string> &chosen,

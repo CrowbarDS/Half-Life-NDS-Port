@@ -43,11 +43,14 @@ DSi mode has four times a DS's memory, so it gets richer content. A DS with the 
 
 Download the converter for your computer from the [download page](https://crowbards.github.io/Half-Life-NDS-Port/download.html), which picks the right file and explains the installation, or from the [Releases](https://github.com/CrowbarDS/Half-Life-NDS-Port/releases) page. It is the only download: the games' ROMs are built into it. Its installer finds your games and your SD card, asks which console the card is for, and puts each game you choose and its ROM on the card.
 
+Half-Life can also come from its PlayStation 2 disc: choose an image of the disc (`.bin`/`.cue` or `.iso`), or a folder with its files. You get that version's own maps, models and music, and Decay with them. It is best on a DSi: a few of its maps are too big for a DS. The card holds either the PC version or the PlayStation 2 one, and saved games don't carry over between the two.
+
 On the command line, each run converts one game: Half-Life by default, or an expansion with `--game`.
 
 ```sh
 hlds-convert cook-all <path to>/Half-Life/valve -o <SD card root> --device <dsi|3ds|ds|emulator>
 hlds-convert cook-all <path to>/Half-Life/valve --game <bshift|gearbox> -o <SD card root> --device <console>
+hlds-convert cook-all <disc image, or a folder with its files> [--game decay] -o <SD card root> --device <console>
 ```
 
 To convert some maps only:

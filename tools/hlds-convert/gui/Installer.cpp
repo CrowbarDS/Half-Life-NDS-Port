@@ -42,6 +42,7 @@
 #include "InstallWorker.hpp"
 #include "MapChoice.hpp"
 #include "hlds/Converter.hpp"
+#include "hlds/Ps2Disc.hpp"
 #include "hlds/TextureEncoder.hpp"
 
 using namespace hlds::install;
@@ -96,6 +97,9 @@ namespace
     /// The games a folder has.
     QStringList gamesOf(const GameFolder &game)
     {
+        // (Still on its disc: what is there is known once it is unpacked.)
+        if (game.onDisc)
+            return {QStringLiteral("Half-Life"), QStringLiteral("Decay")};
         QStringList games;
         if (game.campaign)
             games << gameTitle(hldata::kGameHalfLife);
@@ -134,12 +138,12 @@ namespace
             setTitle(QStringLiteral("Half-Life on your DS"));
             auto *layout = new QVBoxLayout(this);
             layout->addWidget(wrapped(QStringLiteral(
-                "This puts Half-Life, Blue Shift, Opposing Force or They Hunger on your console's SD card, using your own copy of "
+                "This puts Half-Life, Blue Shift, Opposing Force, Decay or They Hunger on your console's SD card, using your own copy of "
                 "the games.")));
             layout->addSpacing(10);
             layout->addWidget(wrapped(QStringLiteral("<b>You will need:</b>")));
             layout->addWidget(wrapped(QStringLiteral(
-                u"\u2022 Half-Life, or one of its expansions: installed on this computer, or on a disc or in a disc image")));
+                u"\u2022 Half-Life, or one of its expansions: installed on this computer, or on a disc or in a disc image (PlayStation 2 version included)")));
             layout->addWidget(wrapped(QStringLiteral(u"\u2022 Your console's SD card, plugged in")));
             layout->addWidget(wrapped(QStringLiteral(u"\u2022 About 1 GB free on this computer, for a while")));
             layout->addSpacing(10);
@@ -195,6 +199,26 @@ public:
         fill();
     }
     bool isComplete() const override { return !owner_->game_.isEmpty(); }
+    /// A PlayStation 2 disc is unpacked when it is the one gone on with.
+    bool validatePage() override
+    {
+        const int row = list_->currentRow();
+        if (row < 0 || row >= static_cast<int>(found_.size()))
+            return !owner_->game_.isEmpty();
+        const GameFolder game = found_[static_cast<std::size_t>(row)];
+        if (!game.onDisc)
+            return true;
+        GameFolder copy;
+        if (!copied(QStringLiteral("Unpacking the PlayStation 2 disc's games..."),
+                    QStringLiteral("The disc's games were not all unpacked: go on again to carry on."), copy,
+                    [&game](const std::filesystem::path &cache, const CopyProgress &progress, const std::atomic<bool> *stop,
+                            GameFolder &out, std::string &why) { return unpackGame(game, cache, progress, stop, out, why); }))
+            return false;
+        found_.erase(found_.begin() + row);
+        add(copy);
+        fill();
+        return isComplete();
+    }
 
 private:
     void add(const GameFolder &game)
@@ -217,7 +241,9 @@ private:
         const QSignalBlocker quiet(list_);
         list_->clear();
         for (const GameFolder &game : found_)
-            list_->addItem(QStringLiteral("%1\n%2").arg(gamesOf(game).join(QStringLiteral(", ")), whereOf(game)));
+            list_->addItem(QStringLiteral("%1%2\n%3").arg(gamesOf(game).join(QStringLiteral(", ")),
+                                                          game.ps2 ? QStringLiteral(" (PlayStation 2 version)") : QString(),
+                                                          whereOf(game)));
         list_->setVisible(!found_.empty());
         if (found_.empty())
         {
@@ -238,8 +264,9 @@ private:
         owner_->game_ = fromPath(game.valve);
         fillLanguages();
         const bool partial = game.halfLife && !game.campaign && game.expansions.empty();
-        say(status_, partial ? QStringLiteral("Found part of Half-Life: only what is there can be installed.")
-                             : QStringLiteral("Found %1.").arg(listed(gamesOf(game))),
+        say(status_, game.ps2  ? QStringLiteral("PlayStation 2 version: %1. Best on a DSi.").arg(listed(gamesOf(game)))
+                     : partial ? QStringLiteral("Found part of Half-Life: only what is there can be installed.")
+                               : QStringLiteral("Found %1.").arg(listed(gamesOf(game))),
             partial ? kOrange : kGood);
         emit completeChanged();
     }
@@ -289,26 +316,18 @@ private:
             return QStringLiteral("From a disc image (copied to this computer)");
         return where;
     }
-    void browseImage()
+    /// Runs `copy` (into the cache's folder for discs) beside a window that
+    /// shows how far it is and can stop it. False: it failed, and the page
+    /// says why (`stopped`, if it was stopped).
+    template <typename Copy>
+    bool copied(const QString &title, const QString &stopped, GameFolder &out, const Copy &copy)
     {
-        QSettings settings;
-        const QString last = settings.value(QStringLiteral("gameImage")).toString();
-        const QString file = QFileDialog::getOpenFileName(
-            this, QStringLiteral("Choose a disc image of Half-Life or an expansion"),
-            last.isEmpty() ? QDir::homePath() : QFileInfo(last).absolutePath(),
-            QStringLiteral("Disc images (*.iso *.ISO *.img *.IMG *.bin *.BIN);;All files (*)"));
-        if (file.isEmpty())
-            return;
-        // Copied off it into the cache, once (what is there already is
-        // kept): the converter reads the copy as any other folder.
-        QProgressDialog dialog(QStringLiteral("Copying the game off the disc image..."), QStringLiteral("Stop"), 0,
-                               1000, this);
+        QProgressDialog dialog(title, QStringLiteral("Stop"), 0, 1000, this);
         dialog.setWindowModality(Qt::WindowModal);
         dialog.setMinimumDuration(0);
         dialog.setValue(0);
         std::atomic<bool> stop{false};
         connect(&dialog, &QProgressDialog::canceled, this, [&stop] { stop = true; });
-        GameFolder copy;
         std::string why;
         bool done = false;
         int shown = 0;
@@ -321,8 +340,7 @@ private:
             shown = value;
             QMetaObject::invokeMethod(&dialog, [&dialog, value] { dialog.setValue(value); }, Qt::QueuedConnection);
         };
-        QThread *worker = QThread::create(
-            [&] { done = gameFromImage(file.toStdWString(), cache, progress, &stop, copy, why); });
+        QThread *worker = QThread::create([&] { done = copy(cache, progress, &stop, out, why); });
         QEventLoop wait;
         connect(worker, &QThread::finished, &wait, &QEventLoop::quit);
         worker->start();
@@ -331,12 +349,28 @@ private:
         delete worker;
         dialog.reset();
         if (!done)
-        {
-            say(hint_, why == "Stopped." ? QStringLiteral("The copy was stopped: choose the image again to carry on.")
-                                         : QString::fromStdString(why),
-                kBad);
+            say(hint_, why == "Stopped." ? stopped : QString::fromStdString(why), kBad);
+        return done;
+    }
+    void browseImage()
+    {
+        QSettings settings;
+        const QString last = settings.value(QStringLiteral("gameImage")).toString();
+        const QString file = QFileDialog::getOpenFileName(
+            this, QStringLiteral("Choose a disc image of Half-Life or an expansion"),
+            last.isEmpty() ? QDir::homePath() : QFileInfo(last).absolutePath(),
+            QStringLiteral("Disc images (*.iso *.ISO *.img *.IMG *.bin *.BIN *.cue *.CUE);;All files (*)"));
+        if (file.isEmpty())
             return;
-        }
+        // Copied off it into the cache, once (what is there already is
+        // kept): the converter reads the copy as any other folder.
+        GameFolder copy;
+        if (!copied(QStringLiteral("Copying the game off the disc image..."),
+                    QStringLiteral("The copy was stopped: choose the image again to carry on."), copy,
+                    [&file](const std::filesystem::path &cache, const CopyProgress &progress, const std::atomic<bool> *stop,
+                            GameFolder &out, std::string &why)
+                    { return gameFromImage(file.toStdWString(), cache, progress, stop, out, why); }))
+            return;
         settings.setValue(QStringLiteral("gameImage"), file);
         say(hint_, QString::fromLatin1(kHint));
         add(copy);
@@ -1084,7 +1118,7 @@ private:
         // The games, what becomes of their maps on the card, and their
         // programs this converter has for the console.
         QStringList games, missing;
-        QString modeProblem;
+        QString modeProblem, replacing;
         bool converting = false;
         for (int g = 0; g < hldata::kGameCount; ++g)
         {
@@ -1102,6 +1136,22 @@ private:
             for (const std::string &map : after)
                 stay += was.count(map) != 0 && std::find(chosen.begin(), chosen.end(), map) == chosen.end() ? 1 : 0;
             const int count = static_cast<int>(chosen.size());
+            // (The PC's maps and the PlayStation 2 version's are not kept side
+            // by side, and a game saved on one does not go on on the other.)
+            const int edition = there.empty() ? -1 : hlds::install::editionOnCard(owner_->card_.toStdWString(), g);
+            const bool ps2 = hlds::isPs2Copy(owner_->gameFolders_[g].toStdWString());
+            if (edition >= 0 && (edition == hldata::kEditionPs2) != ps2)
+            {
+                const QString other = ps2 ? QStringLiteral("PC version") : QStringLiteral("PlayStation 2 version");
+                if (mode != CardMode::Replace)
+                    modeProblem = QStringLiteral("The card has the %1 of %2, and the two can't be mixed. Go back and choose to "
+                                                 "install these maps in place of the game's maps on the card.")
+                                      .arg(other, gameTitle(g));
+                else
+                    replacing += QStringLiteral("<p><b>The %1 of %2 on the card will be replaced, and games saved on it "
+                                                "can't be loaded any more.</b></p>")
+                                     .arg(other, gameTitle(g).toHtmlEscaped());
+            }
             QString line;
             if (mode == CardMode::Remove)
             {
@@ -1140,7 +1190,7 @@ private:
             "<tr><td><b>For</b></td><td>%6</td></tr>"
             "<tr><td><b>On the card</b></td><td>about %3 (%4 free)</td></tr>"
             "<tr><td><b>Time</b></td><td>%8</td></tr>"
-            "</table><p>Your saved games and settings on the card are kept.</p>%5")
+            "</table>%9<p>Your saved games and settings on the card are kept.</p>%5")
             .arg(owner_->game_.toHtmlEscaped(), owner_->card_.toHtmlEscaped(), sizeText(needed), sizeText(card.free),
                  missing.isEmpty() ? QString()
                                    : QStringLiteral("<p>The console's program, %1, was not found beside this "
@@ -1148,7 +1198,8 @@ private:
                                          .arg(listed(missing)),
                  QString::fromLatin1(hlds::install::deviceTitle(owner_->device_)), listed(games).toHtmlEscaped(),
                  converting ? QStringLiteral("around half an hour a game; less if some was done before")
-                            : QStringLiteral("a few minutes, more if the card's maps were converted on another computer")));
+                            : QStringLiteral("a few minutes, more if the card's maps were converted on another computer"),
+                 replacing));
 
         const QString cache = owner_->cacheFolder();
         QDir().mkpath(cache);

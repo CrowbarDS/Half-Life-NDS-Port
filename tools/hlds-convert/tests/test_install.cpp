@@ -9,6 +9,7 @@
 
 #include "BundledRom.hpp"
 #include "HlIcon.hpp"
+#include "HlManifest.hpp"
 #include "Install.hpp"
 #include "RomHeader.hpp"
 #include <cstring>
@@ -673,6 +674,31 @@ namespace
               "remove: those there less the chosen (one not there changes nothing)");
         check(mapsAfter(CardMode::Remove, there, there).empty(), "... all of them: none");
     }
+
+    /// Whose maps a card has of a game, by the list on it.
+    void testEdition(const fs::path &root)
+    {
+        const fs::path data = root / "_nds/hl_nds/data";
+        check(editionOnCard(root, hldata::kGameHalfLife) == -1, "edition: a card with none of the game");
+        hldata::Manifest manifest;
+        manifest.startMap = "c0a0";
+        manifest.format = hldata::kManifestPcVersion;
+        const auto list = [&]
+        {
+            const auto bytes = hldata::writeManifest(manifest);
+            put(data / "manifest.bin", std::string(bytes.begin(), bytes.end()));
+        };
+        list();
+        check(editionOnCard(root, hldata::kGameHalfLife) == hldata::kEditionPc, "edition: the PC's");
+        manifest.format = hldata::kManifestVersion;
+        manifest.edition = hldata::kEditionPs2;
+        list();
+        check(editionOnCard(root, hldata::kGameHalfLife) == hldata::kEditionPs2, "edition: the PlayStation 2 version's");
+        check(editionOnCard(root, hldata::kGameDecay) == -1, "edition: each game by its own list");
+        put(data / "manifest.bin", "something older");
+        check(editionOnCard(root, hldata::kGameHalfLife) == hldata::kEditionPc, "edition: one that can't be read is the PC's");
+        check(editionOnCard(root, hldata::kGameCount) == -1, "edition: no such game");
+    }
 } // namespace
 
 int main()
@@ -688,6 +714,7 @@ int main()
     testCopy(root / "c");
     testOneGame(root / "o");
     testRomPut(root / "r");
+    testEdition(root / "e");
     testRomFor(root / "h");
     testIcon(root / "i");
     testServerIni(root / "s");

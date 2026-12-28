@@ -5,6 +5,8 @@
 #include <cstring>
 #include <memory>
 
+#include "hlds/Ps2Disc.hpp"
+
 #ifdef _WIN32
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -735,13 +737,123 @@ namespace hlds::install
         return true;
     }
 
-    bool gameFromImage(const fs::path &file, const fs::path &cache, const CopyProgress &progress,
+    namespace
+    {
+        /// The PlayStation 2 disc's files, `root` its folder in the image.
+        class ImageFiles final : public Ps2Source
+        {
+        public:
+            ImageFiles(const DiscImage &image, fs::path root) : image_(image), root_(std::move(root)) {}
+            bool find(const std::string &name, std::uint64_t &size) const override
+            {
+                fs::path at;
+                return found(name, at, size);
+            }
+            bool read(const std::string &name, std::uint64_t from, void *out, std::size_t size,
+                      std::string &why) const override
+            {
+                fs::path at;
+                std::uint64_t whole = 0;
+                if (!found(name, at, whole))
+                {
+                    why = name + ": not in the disc image";
+                    return false;
+                }
+                return image_.read(at, from, out, size, why);
+            }
+
+        private:
+            bool found(const std::string &name, fs::path &at, std::uint64_t &size) const
+            {
+                at = root_;
+                bool file = false;
+                for (const fs::path &part : fs::path(name))
+                {
+                    std::vector<SourceEntry> entries;
+                    image_.list(at, entries);
+                    const std::string want = lowerName(part);
+                    const auto it = std::find_if(entries.begin(), entries.end(),
+                                                 [&](const SourceEntry &e) { return lowerName(e.name) == want; });
+                    if (it == entries.end())
+                        return false;
+                    at /= it->name;
+                    file = !it->dir;
+                    size = it->size;
+                }
+                return file;
+            }
+            const DiscImage &image_;
+            fs::path root_;
+        };
+
+        bool unpacked(const Ps2Source &disc, const fs::path &cache, const CopyProgress &progress,
+                      const std::atomic<bool> *cancel, GameFolder &out, std::string &why)
+        {
+            if (!isPs2Disc(disc))
+            {
+                why = "This looks like the PlayStation 2 disc, but Half-Life's maps are not on it.";
+                return false;
+            }
+            const Ps2Progress each = [&](std::size_t done, std::size_t all, const std::string &name)
+            {
+                if (progress)
+                    progress(done, all, name);
+            };
+            fs::path valve;
+            if (!unpackedPs2(disc, cache, each, cancel, valve, why))
+                return false;
+            out = checkGame(valve);
+            why = out.why;
+            return out.ok;
+        }
+
+        /// The image a .cue names: its first FILE, beside it. `file` itself
+        /// if it is no .cue.
+        fs::path imageOf(const fs::path &file)
+        {
+            if (lowerName(file.extension()) != ".cue")
+                return file;
+            std::ifstream in(file);
+            for (std::string line; std::getline(in, line);)
+            {
+                const std::size_t word = line.find_first_not_of(" \t\xEF\xBB\xBF");
+                if (word == std::string::npos || line.compare(word, 5, "FILE ") != 0)
+                    continue;
+                const std::size_t open = line.find('"'), close = line.rfind('"');
+                if (open == std::string::npos || close <= open)
+                    break;
+                const std::string name = line.substr(open + 1, close - open - 1);
+                const fs::path named = file.parent_path() / fs::path(std::u8string(name.begin(), name.end())).filename();
+                std::error_code ec;
+                if (fs::is_regular_file(named, ec))
+                    return named;
+                break;
+            }
+            // (Renamed since: the .bin of its own name.)
+            return fs::path(file).replace_extension(".bin");
+        }
+    } // namespace
+
+    bool unpackGame(const GameFolder &game, const fs::path &cache, const CopyProgress &progress,
+                    const std::atomic<bool> *cancel, GameFolder &out, std::string &why)
+    {
+        return unpacked(Ps2Folder(game.valve), cache, progress, cancel, out, why);
+    }
+
+    bool gameFromImage(const fs::path &given, const fs::path &cache, const CopyProgress &progress,
                        const std::atomic<bool> *cancel, GameFolder &out, std::string &why)
     {
+        const fs::path file = imageOf(given);
         DiscImage image;
         if (!image.open(file, why))
             return false;
         const std::vector<GameFolder> games = searchTree(image, fs::path(), 8, 4000);
+        if (!games.empty() && games.front().onDisc)
+        {
+            const bool done = unpacked(ImageFiles(image, games.front().valve), cache, progress, cancel, out, why);
+            out.image = image.file();
+            return done;
+        }
         if (games.empty())
         {
             why = "No Half-Life on this disc image: it has no \"valve\" folder with the game's maps in it.";
@@ -753,6 +865,6 @@ namespace hlds::install
     bool looksLikeImage(const fs::path &file)
     {
         const std::string extension = lowerName(file.extension());
-        return extension == ".iso" || extension == ".img" || extension == ".bin";
+        return extension == ".iso" || extension == ".img" || extension == ".bin" || extension == ".cue";
     }
 } // namespace hlds::install

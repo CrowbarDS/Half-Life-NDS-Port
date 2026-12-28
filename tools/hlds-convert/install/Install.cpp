@@ -3,6 +3,7 @@
 #include "HlGame.hpp"
 #include "HlIcon.hpp"
 #include "HlIni.hpp"
+#include "HlManifest.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -288,6 +289,21 @@ namespace hlds::install
             game.why = "That folder does not exist.";
             return game;
         }
+        // The PlayStation 2 disc, by the archives Half-Life is in on it.
+        const auto ps2Disc = [&](const fs::path &root)
+        {
+            const fs::path games = findIn(source, root, "valve", true), shared = findIn(source, root, "paks", true);
+            return !games.empty() && !shared.empty() && !findIn(source, games, "pak0.pak").empty() &&
+                   !findIn(source, shared, "global.pak").empty();
+        };
+        const bool inside = lowerName(folder.filename()) == "valve" && ps2Disc(folder.parent_path());
+        if (inside || ps2Disc(folder))
+        {
+            game.valve = inside ? folder.parent_path() : folder;
+            game.ok = game.ps2 = game.onDisc = game.halfLife = game.campaign = game.hazardCourse = true;
+            return game;
+        }
+        game.ps2 = !findIn(source, folder, "ps2disc.txt").empty(); // (a copy of it: Ps2Disc.hpp)
         // An expansion's own folder ("bshift"): the valve folder beside it,
         // which has what the expansion lacks.
         const std::string name = lowerName(folder.filename());
@@ -650,6 +666,21 @@ namespace hlds::install
         }
         std::sort(names.begin(), names.end());
         return names;
+    }
+
+    int editionOnCard(const fs::path &card, int game)
+    {
+        if (game < 0 || game >= hldata::kGameCount)
+            return -1;
+        std::ifstream in(card / "_nds" / "hl_nds" / "data" /
+                             (std::string(hldata::gameInfo(static_cast<hldata::GameId>(game)).cardDir) + "manifest.bin"),
+                         std::ios::binary);
+        const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        hldata::Manifest manifest;
+        if (hldata::readManifest(bytes.data(), bytes.size(), manifest) == hldata::ManifestError::Ok)
+            return manifest.edition;
+        // (Another converter's, from before there were two.)
+        return bytes.empty() ? -1 : hldata::kEditionPc;
     }
 
     std::vector<std::string> mapsAfter(CardMode mode, const std::vector<std::string> &chosen,

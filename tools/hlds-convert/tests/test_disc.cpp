@@ -26,6 +26,7 @@
 #include "Install.hpp"
 #include "TestBspBuilder.hpp"
 #include "TestIso.hpp"
+#include "TestPs2.hpp"
 #include "hlds/Converter.hpp"
 
 namespace fs = std::filesystem;
@@ -374,11 +375,57 @@ namespace
               "tool: its long names and bytes as they were");
         return g_failures == 0 ? 0 : 1;
     }
+
+    /// The PlayStation 2's disc (one made up): from a folder of its files,
+    /// from an image, and from the .cue beside one, the same copy.
+    void testPs2(const fs::path &temp)
+    {
+        const std::vector<IsoFile> files = madeUpPs2Disc();
+        const fs::path root = temp / "ps2", folder = root / "files";
+        for (const IsoFile &file : files)
+        {
+            fs::create_directories((folder / file.path).parent_path());
+            writeFile(folder / file.path, file.data);
+        }
+        IsoOptions raw;
+        raw.rawSectors = true;
+        writeFile(root / "disc (made up).bin", makeIso(files, raw));
+        writeFile(root / "disc.iso", makeIso(files));
+        std::ofstream(root / "disc.cue") << "FILE \"disc (made up).bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n";
+
+        for (const fs::path &at : {folder, folder / "VALVE"})
+        {
+            const GameFolder game = checkGame(at);
+            check(game.ok && game.ps2 && game.onDisc && game.valve == folder, "ps2: a folder of the disc's files is known");
+        }
+        std::string why;
+        GameFolder first;
+        check(unpackGame(checkGame(folder), root / "a", nullptr, nullptr, first, why), "ps2: and unpacked");
+        check(first.ok && first.ps2 && !first.onDisc && first.maps == 1 && first.expansions.size() == 1,
+              "ps2: into a copy known for what it is, Decay beside it");
+        for (const char *name : {"disc.iso", "disc (made up).bin", "disc.cue"})
+        {
+            check(looksLikeImage(root / name), "ps2: an image, by its name");
+            GameFolder game;
+            const fs::path cache = root / (std::string("cache-") + name);
+            const bool ok = gameFromImage(root / name, cache, nullptr, nullptr, game, why);
+            check(ok, "ps2: unpacked straight off an image");
+            if (!ok)
+            {
+                std::printf("    %s: %s\n", name, why.c_str());
+                continue;
+            }
+            check(game.ps2 && game.valve.parent_path().filename() == first.valve.parent_path().filename() &&
+                      readAll(game.valve / "maps" / "c0a0.bsp") == readAll(first.valve / "maps" / "c0a0.bsp"),
+                  "ps2: the same copy as from the folder");
+        }
+    }
 } // namespace
 
 int main(int argc, char **argv)
 {
-    const fs::path temp = fs::temp_directory_path() / "hlds_test_disc";
+    // (A folder each: ctest runs the two ways of it at the same time.)
+    const fs::path temp = fs::temp_directory_path() / (argc > 1 ? "hlds_test_disc_tool" : "hlds_test_disc");
     fs::remove_all(temp);
     fs::create_directories(temp);
 
@@ -411,6 +458,7 @@ int main(int argc, char **argv)
     testRockRidgeContinued(temp);
     testHarm(temp);
     testSearch(temp);
+    testPs2(temp);
 
     fs::remove_all(temp);
     if (g_failures == 0)

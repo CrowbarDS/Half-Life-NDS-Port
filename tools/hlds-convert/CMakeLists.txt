@@ -143,6 +143,8 @@ add_library(hlds_install STATIC install/Install.cpp install/DiscImage.cpp instal
 target_include_directories(hlds_install PUBLIC install
     PRIVATE "${REPO_ROOT}/shared") # (HlGame.hpp: which games, in which folders)
 target_compile_features(hlds_install PUBLIC cxx_std_20)
+# (What unpacks the PlayStation 2 disc is the converter's: Ps2Disc.hpp.)
+target_link_libraries(hlds_install PUBLIC hlds_convert_core)
 
 # The console's programs, built into the converter: a release's converter is
 # given the ROMs made with it -- one a game: Half-Life's, Blue Shift's,

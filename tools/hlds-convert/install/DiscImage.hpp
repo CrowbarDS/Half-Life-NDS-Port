@@ -84,10 +84,18 @@ namespace hlds::install
                   const CopyProgress &progress, const std::atomic<bool> *cancel, GameFolder &out, std::string &why);
 
     /// All of it: `file` opened, its game found, copied into `cache` (unless
-    /// it was before), and that copy into `out`.
+    /// it was before), and that copy into `out`. A .cue is taken for the
+    /// image it names; a PlayStation 2 disc's game is unpacked straight off
+    /// the image.
     bool gameFromImage(const std::filesystem::path &file, const std::filesystem::path &cache,
                        const CopyProgress &progress, const std::atomic<bool> *cancel, GameFolder &out,
                        std::string &why);
+
+    /// A game still on its PlayStation 2 disc (GameFolder::onDisc), found in
+    /// a folder of this computer's -- its files copied there, or the disc
+    /// itself -- unpacked under `cache` (hlds/Ps2Disc.hpp) into `out`.
+    bool unpackGame(const GameFolder &game, const std::filesystem::path &cache, const CopyProgress &progress,
+                    const std::atomic<bool> *cancel, GameFolder &out, std::string &why);
 
     /// Whether `file` looks like a disc image (by its name only).
     bool looksLikeImage(const std::filesystem::path &file);

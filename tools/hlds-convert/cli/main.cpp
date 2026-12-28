@@ -33,6 +33,7 @@
 #include "hlds/NumberText.hpp"
 #include "hlds/BrushInfo.hpp"
 #include "hlds/Pack.hpp"
+#include "hlds/Ps2Disc.hpp"
 #include "hlds/TextureCook.hpp"
 #include "hlds/WadFile.hpp"
 
@@ -63,9 +64,11 @@ namespace
                      "      goes to a folder of its own on the card, data/bshift/, data/gearbox/,\n"
                      "      data/hunger/ or data/decay/. A game that keeps its files in pak archives (They\n"
                      "      Hunger) is unpacked into this user's cache once and read from there.\n"
-                     "      A disc image (.iso, or a .bin/.img of a CD) with a copy of the game\n"
-                     "      on it: the game is copied off it into this user's cache once\n"
-                     "      (~/.cache/hlds-convert), and converted from there.\n"
+                     "      A disc image (.iso, or a .bin/.img/.cue of a CD) with a copy of the\n"
+                     "      game on it: the game is copied off it into this user's cache once\n"
+                     "      (~/.cache/hlds-convert), and converted from there. Half-Life's\n"
+                     "      PlayStation 2 disc will do too, or a folder with its files: it has\n"
+                     "      Half-Life and Decay (--game decay). Best on a DSi.\n"
                      "      --game <valve|bshift|gearbox|hunger|decay>  which of the games found there to\n"
                      "                         convert (default valve: Half-Life)\n"
                      "      Cook one map, or every map, and put it on the card under\n"
@@ -648,7 +651,10 @@ namespace
     {
         std::error_code ec;
         install::GameFolder found;
-        if (fs::is_regular_file(gameDir, ec))
+        const bool image = fs::is_regular_file(gameDir, ec);
+        if (!image)
+            found = install::checkGame(gameDir);
+        if (image || found.onDisc)
         {
             const fs::path cache = install::userCacheFolder();
             if (cache.empty())
@@ -668,16 +674,18 @@ namespace
                 }
             };
             std::string why;
-            if (!install::gameFromImage(gameDir, cache / "hlds-convert", progress, nullptr, found, why))
+            const install::GameFolder disc = found;
+            if (image ? !install::gameFromImage(gameDir, cache / "hlds-convert", progress, nullptr, found, why)
+                      : !install::unpackGame(disc, cache / "hlds-convert", progress, nullptr, found, why))
             {
                 std::fprintf(stderr, "error: %s: %s\n", gameDir.string().c_str(), why.c_str());
                 return false;
             }
-            std::printf("disc image: the game is in %s\n", found.valve.parent_path().string().c_str());
+            std::printf("%s: the game is in %s\n", found.ps2 ? "PlayStation 2 disc" : "disc image",
+                        found.valve.parent_path().string().c_str());
         }
         else if (!game.empty())
         {
-            found = install::checkGame(gameDir);
             if (!found.ok)
             {
                 std::fprintf(stderr, "error: %s: %s\n", gameDir.string().c_str(), found.why.c_str());
@@ -899,6 +907,29 @@ namespace
                     std::fprintf(stderr, "error: %s is not one of the game folder's maps\n", name.c_str());
                     return 1;
                 }
+            }
+        }
+        // (The PC's maps and the PlayStation 2 version's don't mix.)
+        {
+            const std::vector<std::string> there = converter.cardMaps();
+            const int edition = there.empty() ? -1 : install::editionOnCard(options.cardRoot, converter.game());
+            const bool ps2 = isPs2Copy(options.gameDir);
+            if (edition >= 0 && (edition == hldata::kEditionPs2) != ps2)
+            {
+                const char *const other = ps2 ? "PC" : "PlayStation 2";
+                const bool stays = std::any_of(there.begin(), there.end(), [&](const std::string &map)
+                                               { return std::find(names.begin(), names.end(), map) == names.end(); });
+                if (stays && !replace)
+                {
+                    std::fprintf(stderr,
+                                 "error: the card has the %s version's maps of this game, and the two can't be mixed: "
+                                 "--mode replace puts these in their place\n",
+                                 other);
+                    return 1;
+                }
+                std::printf("the %s version's maps on the card are replaced: games saved on them can't be loaded any "
+                            "more\n",
+                            other);
             }
         }
         // (Replace: those on the card not cooked now go, once these are.)
