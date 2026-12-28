@@ -40,7 +40,7 @@
 #include "HlLevelReader.hpp"
 #include "hlds/AtomicWrite.hpp"
 #include "hlds/GameIcon.hpp"
-#include "hlds/SystemMemory.hpp"
+#include "hlds/WorkPlan.hpp"
 #include "hlds/BrushInfo.hpp"
 #include "hlds/BspFile.hpp"
 #include "hlds/Cooker.hpp"
@@ -89,6 +89,11 @@ namespace hlds
 
     Converter::Converter(ConvertOptions options) : options_(std::move(options))
     {
+        // What the run may keep busy: the encoders too, not only the maps.
+        // (Alone in this program until cookMaps says otherwise.)
+        const unsigned threads = planWork(thisComputer(), options_.jobs, 1).threads;
+        setEncodeThreads(threads);
+        setMapThreads(threads);
         if (options_.game >= hldata::kGameCount)
             options_.game = gameOfFolder(options_.gameDir);
         if (options_.game != hldata::kGameHalfLife && options_.baseDir.empty())
@@ -117,8 +122,6 @@ namespace hlds
         if (!options_.gameDir.empty())
             options_.edition = isPs2Copy(options_.gameDir) ? hldata::kEditionPs2 : hldata::kEditionPc;
         hldata::activeEdition = options_.edition;
-        // (What the run may keep busy: the encoders too, not only the maps.)
-        setEncodeThreads(options_.jobs > 0 ? static_cast<unsigned>(options_.jobs) : 0u);
     }
 
     fs::path Converter::dataDir(const fs::path &cardRoot)
@@ -4282,23 +4285,12 @@ namespace hlds
             if (!packCommon(stageDir(), cardDir(), options_.compress, report, why, &maps))
                 common_.warnings.push_back("the common archive was not made: " + why);
         }
-        // Process several maps at once. (Fewer in a 32-bit program: a big
-        // map takes about 230 MB as it is cooked, and such a program has 2 GB
-        // in all on a 32-bit Windows.)
-        constexpr unsigned kMostJobs = sizeof(void *) < 8 ? 3u : 6u;
-        unsigned jobs = std::min(options_.jobs > 0 ? static_cast<unsigned>(options_.jobs)
-                                                   : std::max(1u, std::thread::hardware_concurrency()),
-                                 kMostJobs);
-        // (Left to itself, no more maps at once than the memory free has
-        // room for: a big map takes about 300 MB as it is cooked.)
-        if (options_.jobs <= 0)
-        {
-            constexpr std::uint64_t kMapBytes = 300ull * 1024 * 1024;
-            const std::uint64_t free = freeMemoryBytes();
-            if (free != 0)
-                jobs = std::min<unsigned>(jobs, static_cast<unsigned>(std::max<std::uint64_t>(1, free / kMapBytes)));
-        }
-        jobs = std::max(1u, std::min<unsigned>(jobs, static_cast<unsigned>(names.size())));
+        // Process several maps at once: as many as the computer is good for,
+        // and each begun only if there is memory for it by then.
+        const WorkPlan plan = planWork(thisComputer(), options_.jobs, names.size());
+        const unsigned jobs = plan.maps;
+        setMapThreads(plan.each);
+        MapTurns turns;
         std::atomic<std::size_t> next{0};
         std::atomic<int> failedCount{0};
         std::mutex callbacks;
@@ -4306,6 +4298,13 @@ namespace hlds
         {
             for (;;)
             {
+                if (next.load() >= names.size() || !turns.begin(cancel))
+                    break;
+                const struct Turn
+                {
+                    MapTurns &turns;
+                    ~Turn() { turns.end(); }
+                } turn{turns};
                 const std::size_t i = next.fetch_add(1);
                 if (i >= names.size() || (cancel != nullptr && cancel->load()))
                     break;

@@ -30,6 +30,7 @@
 #include "Install.hpp"
 #include "hlds/Converter.hpp"
 #include "hlds/Ps2Disc.hpp"
+#include "hlds/WorkPlan.hpp"
 
 namespace
 {
@@ -120,6 +121,9 @@ namespace
 
 int InstallWorker::cookOneMain(int argc, char *argv[])
 {
+    // (Before any thread or encoder of its own: the computer stays usable
+    // while it converts, and the installer's window answers.)
+    hlds::lowerPriority();
     // (A QCoreApplication for the arguments as the system gave them: a
     // folder's name in any language, on Windows too.)
     QCoreApplication app(argc, argv);
@@ -534,8 +538,11 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
         // converted at once: each program encodes with its part of them.)
         const QString results = job_.cache + QStringLiteral("/results");
         QDir().mkpath(results);
-        const int threads = job_.threads > 0 ? job_.threads : static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
-        const int childJobs = std::max(1, threads / std::max(1, std::min(total, 6)));
+        const hlds::Computer computer = hlds::thisComputer();
+        const hlds::WorkPlan plan = hlds::planWork(computer, job_.threads, names.size());
+        const int childJobs = static_cast<int>(plan.each);
+        emit logLine(QStringLiteral("This computer: %1; %2")
+                         .arg(QString::fromStdString(hlds::describe(computer)), QString::fromStdString(hlds::describe(plan))));
         std::atomic<int> done{0};
         failed_ += converter.cookMaps(
             names, [this](std::size_t, const std::string &name)

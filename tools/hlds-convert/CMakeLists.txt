@@ -101,6 +101,7 @@ add_library(hlds_convert_core STATIC
     core/src/TextureVariants.cpp
     core/src/WadFile.cpp
     core/src/WaterGrid.cpp
+    core/src/WorkPlan.cpp
 )
 
 # The version, from `git describe`: the same one the ROM gets (tools/buildid.py).
@@ -322,6 +323,7 @@ if(HLDS_BUILD_TESTS)
             test_pak
             test_ps2
             test_ps2rules
+            test_workplan
             test_aimmarks)
         add_executable(${test_name} tests/${test_name}.cpp)
         target_compile_options(${test_name} PRIVATE ${HLDS_TEST_OPTIMISE})

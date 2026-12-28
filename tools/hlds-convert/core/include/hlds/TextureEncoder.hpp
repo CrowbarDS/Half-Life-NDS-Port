@@ -66,7 +66,8 @@ namespace hlds
 
     /// How many textures are encoded at once in this process, by every
     /// encoder together (one ptexconv each): `threads`, or every thread the
-    /// machine has for 0. Set before a cook begins.
+    /// machine has for 0 (a Converter sets what suits the computer:
+    /// WorkPlan.hpp). Set before a cook begins.
     void setEncodeThreads(unsigned threads);
     unsigned encodeThreads();
 

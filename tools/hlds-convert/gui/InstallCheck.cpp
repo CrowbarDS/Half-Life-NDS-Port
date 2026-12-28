@@ -21,6 +21,7 @@
 #include <QPixmap>
 #include <QTime>
 #include <QTimer>
+#include <QToolButton>
 #include <QTextStream>
 
 #include <clocale>
@@ -139,6 +140,13 @@ int main(int argc, char *argv[])
     wizard.setCardFolder(card);
     wizard.next();
     shot("6-ready");
+    // (... and with its "more" open: the threads, and what the computer is.)
+    if (wizard.currentPage() != nullptr)
+    {
+        for (QToolButton *more : wizard.currentPage()->findChildren<QToolButton *>())
+            more->setChecked(true);
+        shot("6-ready-more");
+    }
     QObject::connect(&wizard, &Installer::installDone, &app, [&](bool ok)
                      {
                          out << "done: " << ok << " at " << QTime::currentTime().toString(Qt::ISODateWithMs) << Qt::endl

@@ -87,8 +87,9 @@ namespace hlds
         /// How many of the machine's threads the converter keeps busy: maps
         /// cooked at once (no more than six, three in a 32-bit program, for
         /// the memory each takes), and textures being encoded at once (one
-        /// ptexconv each, which is most of the work). 0: every thread the
-        /// machine has.
+        /// ptexconv each, which is most of the work). 0: as many as suit the
+        /// computer (WorkPlan.hpp). Maps at once are held to its memory
+        /// either way.
         int jobs = 0;
         bool streamTextures = true; /// stream the plain textures only worn by world
         double lightScale = LightBake::kDefaultScale;

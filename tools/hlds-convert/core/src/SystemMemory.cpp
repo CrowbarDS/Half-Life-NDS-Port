@@ -7,13 +7,51 @@
 #include <windows.h>
 #elif defined(__APPLE__)
 #include <mach/mach.h>
+#include <sys/sysctl.h>
 #else
 #include <fstream>
+#include <sstream>
 #include <string>
 #endif
 
 namespace hlds
 {
+#if !defined(_WIN32) && !defined(__APPLE__)
+    namespace
+    {
+        /// A line of /proc/meminfo, in bytes; 0 without it.
+        std::uint64_t memInfo(const char *wanted)
+        {
+            std::ifstream in("/proc/meminfo");
+            std::string line;
+            while (std::getline(in, line))
+            {
+                std::istringstream words(line);
+                std::string key;
+                std::uint64_t value = 0;
+                if (words >> key >> value && key == wanted)
+                    return value * 1024;
+            }
+            return 0;
+        }
+    } // namespace
+#endif
+
+    std::uint64_t totalMemoryBytes()
+    {
+#if defined(_WIN32)
+        MEMORYSTATUSEX status{};
+        status.dwLength = sizeof(status);
+        return GlobalMemoryStatusEx(&status) ? static_cast<std::uint64_t>(status.ullTotalPhys) : 0;
+#elif defined(__APPLE__)
+        std::uint64_t bytes = 0;
+        std::size_t size = sizeof(bytes);
+        return sysctlbyname("hw.memsize", &bytes, &size, nullptr, 0) == 0 ? bytes : 0;
+#else
+        return memInfo("MemTotal:");
+#endif
+    }
+
     std::uint64_t freeMemoryBytes()
     {
 #if defined(_WIN32)
@@ -32,15 +70,7 @@ namespace hlds
         return (static_cast<std::uint64_t>(stats.free_count) + stats.inactive_count) * page;
 #else
         // (Linux's own reckoning of what can be had without swapping.)
-        std::ifstream in("/proc/meminfo");
-        std::string key, unit;
-        std::uint64_t value = 0;
-        while (in >> key >> value >> unit)
-        {
-            if (key == "MemAvailable:")
-                return value * 1024;
-        }
-        return 0;
+        return memInfo("MemAvailable:");
 #endif
     }
 } // namespace hlds

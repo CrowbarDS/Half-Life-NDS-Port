@@ -150,7 +150,7 @@ private:
     bool hd_ = false; ///< the high definition packs' models, for the games that have one
     int presetAddon_ = -1; ///< (presetAddon, carryOn) -1: as chosen last
     int presetHd_ = -1;    ///< (presetHd, carryOn) the same
-    int threads_ = 0; ///< threads the conversion keeps busy; 0: all of them
+    int threads_ = 0; ///< threads the conversion keeps busy; 0: what suits the computer
     bool stopping_ = false;
     int failed_ = 0;
     InstallWorker *worker_ = nullptr;

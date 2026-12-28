@@ -36,6 +36,7 @@
 #include "hlds/Ps2Disc.hpp"
 #include "hlds/TextureCook.hpp"
 #include "hlds/WadFile.hpp"
+#include "hlds/WorkPlan.hpp"
 
 namespace fs = std::filesystem;
 using namespace hlds;
@@ -121,7 +122,9 @@ namespace
                      "                         streaming they are shrunk until the whole map fits\n"
                      "      --jobs <n>         threads kept busy: textures encoded at once,\n"
                      "                         and maps cooked at once (up to 6; 3 in a\n"
-                     "                         32-bit build). Default: every thread there is\n"
+                     "                         32-bit build; fewer if memory is short).\n"
+                     "                         Default: all the computer has but one. What is\n"
+                     "                         made is the same with any number\n"
                      "      --hotspots         list each map's ten worst leaves as seen\n"
                      "                         (where, which way, what they cost)\n"
                      "      --texture-report   what each map's textures were planned from:\n"
@@ -855,6 +858,8 @@ namespace
         if (!resolveGame(options.gameDir, gameName))
             return 1;
         chooseStage(options);
+        // (A long run: whatever else the computer is used for goes first.)
+        lowerPriority();
         for (char &c : language)
             c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         if (!language.empty() && language != "english")
@@ -897,6 +902,11 @@ namespace
 
         const std::vector<std::string> names =
             all ? converter.listMaps() : list ? listed : std::vector<std::string>{mapName};
+        {
+            const Computer computer = thisComputer();
+            std::printf("this computer: %s; %s\n", describe(computer).c_str(),
+                        describe(planWork(computer, options.jobs, names.size())).c_str());
+        }
         if (list)
         {
             // (Every one named is the game's: none cooked otherwise.)

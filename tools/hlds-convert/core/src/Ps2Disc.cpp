@@ -18,6 +18,7 @@
 #include "hlds/Ps2Map.hpp"
 #include "hlds/Ps2Model.hpp"
 #include "hlds/Ps2Picture.hpp"
+#include "hlds/WorkPlan.hpp"
 
 namespace fs = std::filesystem;
 
@@ -762,7 +763,7 @@ namespace hlds
         };
         {
             std::vector<std::thread> pool;
-            const unsigned many = std::clamp(std::thread::hardware_concurrency(), 1u, 8u);
+            const unsigned many = std::clamp(mapThreads(), 1u, 8u);
             for (unsigned i = 1; i < many; ++i)
                 pool.emplace_back(work);
             work();

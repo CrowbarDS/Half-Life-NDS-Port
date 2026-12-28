@@ -4693,6 +4693,22 @@ the first time each is played, into one of four places (`Sound::lazyTouch`).
 That first time may be a frame late. What a lazy weapon throws (a rocket,
 a bolt, a snark, a satchel) is still the map's to have.
 
+## What the converter takes of the computer
+
+Converting is long and heavy, on an old computer most of all, so the
+converter looks at what it runs on (`WorkPlan.hpp`): the processor's threads
+and the memory free. It keeps all the threads busy but one (a processor of
+one or two gives both), and converts up to six maps at once, three in a
+32-bit program. Most maps take 200 to 400 MB and the largest near 1 GB, which
+isn't known beforehand: the run is planned with 600 MB for each, and another
+map begins only if 1 GB is still free, plus 1 GB for each begun in the last
+15 seconds. The first never waits, so a run always ends. Maps are converted
+at a low priority, so other programs go first. The installer says what it
+found, what it will use and about how long that takes; a number of threads
+chosen there, or `--jobs`, is used in place of its own, but memory still holds
+the maps back. What is made is the
+same whatever the plan.
+
 ## What the converter writes
 
 **On the card** a map is one file, `maps/<map>.npac`: an archive (Nitro

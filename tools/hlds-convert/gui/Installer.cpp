@@ -44,6 +44,7 @@
 #include "hlds/Converter.hpp"
 #include "hlds/Ps2Disc.hpp"
 #include "hlds/TextureEncoder.hpp"
+#include "hlds/WorkPlan.hpp"
 
 using namespace hlds::install;
 
@@ -148,7 +149,7 @@ namespace
             layout->addWidget(wrapped(QStringLiteral(u"\u2022 About 1 GB free on this computer, for a while")));
             layout->addSpacing(10);
             layout->addWidget(wrapped(QStringLiteral(
-                "It finds both by itself, then takes around half an hour the first time. Saved games already on the card are kept.")));
+                "It finds both by itself, then takes from half an hour to a few hours the first time, depending on the computer. Saved games already on the card are kept.")));
             layout->addStretch();
         }
     };
@@ -1053,24 +1054,31 @@ public:
         row->addWidget(encoderBrowse_);
         inner->addLayout(row);
         // How much of the computer the conversion takes: textures encoded at
-        // once, and maps (the most of each is the computer's threads).
+        // once, and maps. Automatic unless one is chosen: the number that
+        // suits the computer (WorkPlan.hpp).
         auto *threadRow = new QHBoxLayout;
         threadRow->addWidget(new QLabel(QStringLiteral("Threads to use")));
         threads_ = new QSpinBox;
         const int most = std::max(1, QThread::idealThreadCount());
-        threads_->setRange(1, most);
+        threads_->setRange(0, most);
+        threads_->setSpecialValueText(QStringLiteral("Automatic (%1)").arg(hlds::automaticThreads(static_cast<unsigned>(most))));
         const int saved = QSettings().value(QStringLiteral("threads"), 0).toInt();
-        threads_->setValue(saved >= 1 && saved <= most ? saved : most);
-        threads_->setToolTip(QStringLiteral("Fewer leaves the computer free for other things; the conversion takes longer."));
+        threads_->setValue(saved >= 1 && saved <= most ? saved : 0);
+        threads_->setToolTip(QStringLiteral("Fewer leaves the computer free for other things; the conversion takes longer. "
+                                            "The game made is the same."));
         threadRow->addWidget(threads_);
-        threadRow->addWidget(new QLabel(QStringLiteral("of %1").arg(most)));
         threadRow->addStretch(1);
         inner->addLayout(threadRow);
-        owner_->threads_ = threads_->value() == most ? 0 : threads_->value();
-        connect(threads_, qOverload<int>(&QSpinBox::valueChanged), this, [this, most](int value)
+        computer_ = wrapped();
+        inner->addWidget(computer_);
+        owner_->threads_ = threads_->value();
+        sayComputer();
+        connect(threads_, qOverload<int>(&QSpinBox::valueChanged), this, [this](int value)
                 {
-                    owner_->threads_ = value == most ? 0 : value;
-                    QSettings().setValue(QStringLiteral("threads"), owner_->threads_);
+                    owner_->threads_ = value;
+                    QSettings().setValue(QStringLiteral("threads"), value);
+                    sayComputer();
+                    update();
                 });
         connect(encoderBrowse_, &QPushButton::clicked, this, [this]()
                 {
@@ -1095,11 +1103,44 @@ public:
         // (A DS's alone: a DSi or a 3DS has no GBA slot.)
         pak_->setVisible(owner_->device_ == hlds::install::Device::Ds);
         pak_->setChecked(QSettings().value(QStringLiteral("pakTier"), false).toBool());
+        sayComputer();
         update();
     }
     bool isComplete() const override { return problem_->text().isEmpty(); }
 
 private:
+    std::size_t mapsChosen() const
+    {
+        std::size_t maps = 0;
+        for (const QStringList &chosen : owner_->gameMaps_)
+            maps += static_cast<std::size_t>(chosen.size());
+        return maps;
+    }
+
+    /// About how long this computer takes over all of them.
+    QString roughTime() const
+    {
+        const std::size_t maps = mapsChosen();
+        const unsigned minutes = hlds::roughMinutes(hlds::planWork(hlds::thisComputer(), owner_->threads_, maps), maps);
+        // (To five minutes: it is no better known than that.)
+        const unsigned about = std::max(5u, (minutes + 2) / 5 * 5);
+        const QString time = about < 60       ? QStringLiteral("%1 minutes").arg(about)
+                             : about % 60 == 0 ? QStringLiteral("%1 h").arg(about / 60)
+                                               : QStringLiteral("%1 h %2").arg(about / 60).arg(about % 60, 2, 10, QLatin1Char('0'));
+        return QStringLiteral("about %1, up to twice that on an older processor; less if some was done before").arg(time);
+    }
+
+    /// What the conversion takes of this computer, as it is now.
+    void sayComputer()
+    {
+        const std::size_t maps = mapsChosen();
+        const hlds::Computer computer = hlds::thisComputer();
+        const hlds::WorkPlan plan = hlds::planWork(computer, owner_->threads_, std::max<std::size_t>(1, maps));
+        say(computer_, QStringLiteral("This computer: %1. The conversion: %2, after any other program that wants "
+                                      "the processor.")
+                           .arg(QString::fromStdString(hlds::describe(computer)), QString::fromStdString(hlds::describe(plan))));
+    }
+
     void update()
     {
         owner_->textures_ = textures_->isChecked();
@@ -1208,7 +1249,7 @@ private:
                                                     "application: you will have to copy it to the card yourself.</p>")
                                          .arg(listed(missing)),
                  QString::fromLatin1(hlds::install::deviceTitle(owner_->device_)), listed(games).toHtmlEscaped(),
-                 converting ? QStringLiteral("around half an hour a game; less if some was done before")
+                 converting ? roughTime()
                             : QStringLiteral("a few minutes, more if the card's maps were converted on another computer"),
                  replacing));
 
@@ -1245,6 +1286,7 @@ private:
     QCheckBox *textures_ = nullptr;
     QCheckBox *pak_ = nullptr;
     QSpinBox *threads_ = nullptr;
+    QLabel *computer_ = nullptr; ///< what it is, and what the conversion takes of it
     QPushButton *encoderBrowse_ = nullptr;
 };
 

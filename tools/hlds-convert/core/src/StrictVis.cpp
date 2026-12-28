@@ -11,6 +11,7 @@
 #include "HlLevel.hpp"
 #include "hlds/Portals.hpp"
 #include "hlds/Stop.hpp"
+#include "hlds/WorkPlan.hpp"
 
 namespace hlds
 {
@@ -295,7 +296,7 @@ namespace hlds
                     job(leaf, tracer);
             };
             std::vector<std::thread> pool;
-            for (unsigned i = 1; i < std::max(1u, std::thread::hardware_concurrency()); ++i)
+            for (unsigned i = 1; i < mapThreads(); ++i)
                 pool.emplace_back(work);
             work();
             for (std::thread &thread : pool)
