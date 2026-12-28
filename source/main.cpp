@@ -2509,6 +2509,7 @@ namespace
             if (!hldata::detail::itemTake(state, static_cast<std::uint8_t>(item), got,
                                           hldata::skillData(hlrt::game.globals.get(hldata::kGlobalSkill))))
                 return "no use to you now";
+            hlrt::game.actors.got |= hldata::gotPicture(static_cast<std::uint8_t>(item));
 #if HLDS_WITH(HUNGER)
             // (They Hunger's suit given by name has no HEV in it.)
             if (item == hldata::ItemKind::Suit)

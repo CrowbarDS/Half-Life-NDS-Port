@@ -83,6 +83,18 @@ namespace hlds
     bool hudCtfPictures(const std::vector<HudPiece> &pieces,
                         const std::function<const SprFile *(const std::string &)> &sheetOf, RgbaImage &out);
 
+    /// The pictures of what the player takes, and of how one stands in
+    /// Decay (HlUi.hpp: kHudPickupsFile), for `game`: the items' and the
+    /// stances' 640 pieces of its hud.txt (`pieces`; a stance it does not
+    /// name is looked for where Decay's sprite has it), and each weapon's
+    /// (`weapons`, by kWeapon*: its script's 640 "weapon" piece; no sprite,
+    /// none), from the sprites `sheetOf` gives by name (null: not there).
+    /// Each at 0.4, or as much smaller as fits its cell, as far from the
+    /// cell's right edge as the game has it from the screen's; one that is
+    /// missing is left empty. How many were made goes to `made`.
+    RgbaImage hudPickupPictures(int game, const std::vector<HudPiece> &pieces, const std::vector<HudPiece> &weapons,
+                                const std::function<const SprFile *(const std::string &)> &sheetOf, int &made);
+
     /// An alien slave's display (HlUi.hpp: kSlaveSightTexture): the 640
     /// pieces Decay's hud.txt (`pieces`) has for it and the digits, the same
     /// way. False, and nothing made, if any is missing.

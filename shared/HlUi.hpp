@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include "HlGame.hpp"
 #include "HlGameBuild.hpp"
 
 namespace hldata
@@ -306,6 +307,53 @@ namespace hldata
     inline constexpr int kHudIconCellHeight = 16;
     inline constexpr int kHudIconCells = kHudIconsHeight / kHudIconCellHeight;
 #endif
+
+    // The pictures of what the player has just taken (HlPickups.hpp), and of
+    // how one stands in Decay: the game's 640 pieces (sprites/hud.txt, each
+    // weapon_*.txt) at 0.4, A3I5 as the display's, in cells of 64 by 16, two
+    // to a row, where the game shows each against the right of the screen.
+    // First the items, two to a cell; then (Decay) the four stances, two to a
+    // cell; then the weapons.
+    inline constexpr const char *kHudPickupsFile = "ui/pickups.htx";
+    inline constexpr int kHudPickupsWidth = 128;
+    inline constexpr int kHudPickupWidth = 64, kHudPickupHeight = 16;
+    enum HudItem : int
+    {
+        kHudItemBattery, ///< (Blue Shift's: a guard's vest)
+        kHudItemHealthKit,
+        kHudItemLongJump,
+        kHudItemHelmet, ///< (Blue Shift's)
+        kHudItems
+    };
+    inline constexpr int kHudStances = 4;
+    /// (At half the game's size, not 0.4: at 13 square their thin outlines
+    /// are lost.)
+    inline constexpr int kHudStanceSide = 16;
+    /// How many of its cells `game` (HlGame.hpp's kGame*) has.
+    constexpr int hudPickupCells(int game)
+    {
+        return 2 + (game == kGameOpFor    ? 24
+                    : game == kGameHunger ? 14 + 7
+                    : game == kGameDecay  ? 2 + 15
+                                          : 14);
+    }
+    constexpr int hudPickupsHeight(int game)
+    {
+        return hudPickupCells(game) > 16 ? 256 : 128;
+    }
+    constexpr UiRect hudPickupCell(int cell)
+    {
+        return UiRect{static_cast<std::uint8_t>(kHudPickupWidth * (cell & 1)),
+                      static_cast<std::uint8_t>(kHudPickupHeight * (cell >> 1)), kHudPickupWidth, kHudPickupHeight};
+    }
+    constexpr UiRect hudItemPicture(int item)
+    {
+        return UiRect{static_cast<std::uint8_t>(32 * item), 0, 32, 16};
+    }
+    constexpr UiRect hudStancePicture(int mode)
+    {
+        return UiRect{static_cast<std::uint8_t>(32 * mode), 16, kHudStanceSide, kHudStanceSide};
+    }
 
 #if HLDS_WITH(DECAY)
     // The display of an alien slave (Decay's last mission), in its map's

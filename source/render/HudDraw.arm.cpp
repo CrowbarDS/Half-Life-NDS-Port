@@ -19,6 +19,7 @@
 #include "HlFont.hpp"
 #include "HlFullGuest.hpp"
 #include "HlHudLayout.hpp"
+#include "HlPickups.hpp"
 #include "HlLamp.hpp"
 #include "HlPlayerMove.hpp"
 #include "HlUi.hpp"
@@ -169,27 +170,36 @@ namespace hlrt
 
         // ------------------------------------------------- the display in 2D
 
-        /// The display's pictures (ui/hud.128x128.htx), as the card has them:
-        /// A3I5 texels, whose top three bits are how bright (the game's
-        /// display is added to the picture, its brightness its alpha here).
+        /// The display's pictures (ui/hud.128x128.htx): how bright each texel
+        /// is, 0..7, two to a byte (the game's display is added to the
+        /// picture; the card's are A3I5, the brightness their alpha).
         /// With the train's (trainPictures, below), the map's overlay's
         /// (build.py's OVERLAYS): nothing but a map's display draws them, so
         /// the front end's code has their memory while no map is mounted.
         /// Read as each map is loaded (HudDraw::loadPictures), reached
         /// through `atlas` and `trainPictures`, set by picturesRoom (a gate);
         /// forgotten as the overlay leaves (hlrt::loadGame's leave checks).
-        constexpr std::size_t kAtlasBytes = kHudAtlasWidth * kHudAtlasHeight;
-        constexpr std::size_t kTrainBytes = kHudTrainWidth * kHudTrainHeight;
+        constexpr std::size_t kAtlasBytes = kHudAtlasWidth * kHudAtlasHeight / 2;
+        constexpr std::size_t kTrainBytes = kHudTrainWidth * kHudTrainHeight / 2;
         alignas(4) std::uint8_t atlasRoom[kAtlasBytes] HL_OVL_BSS(map);
         alignas(4) std::uint8_t trainRoom[kTrainBytes] HL_OVL_BSS(map);
+        // (What the player takes, kHudPickupsFile: the rows its game has.)
+        constexpr int kBuiltGame = HLDS_WITH(OPFOR)    ? kGameOpFor
+                                   : HLDS_WITH(HUNGER) ? kGameHunger
+                                   : HLDS_WITH(DECAY)  ? kGameDecay
+                                                       : kGameHalfLife;
+        constexpr std::size_t kPickupsBytes =
+            kHudPickupsWidth / 2 * kHudPickupHeight * ((hudPickupCells(kBuiltGame) + 1) / 2);
+        alignas(4) std::uint8_t pickupsRoom[kPickupsBytes] HL_OVL_BSS(map);
 #if HLDS_WITH(OPFOR)
         // (Capture the Flag's, kHudCtfFile, the same way.)
-        constexpr std::size_t kCtfBytes = kHudCtfWidth * kHudCtfHeight;
+        constexpr std::size_t kCtfBytes = kHudCtfWidth * kHudCtfHeight / 2;
         alignas(4) std::uint8_t ctfRoom[kCtfBytes] HL_OVL_BSS(map);
 #endif
 #if HL_OVL_COUNT > 0
         std::uint8_t *atlas = nullptr;
         std::uint8_t *trainPictures = nullptr;
+        std::uint8_t *pickupPictures = nullptr;
 #if HLDS_WITH(OPFOR)
         std::uint8_t *ctfPictures = nullptr;
 #endif
@@ -198,6 +208,7 @@ namespace hlrt
             HL_OVL_GATE(Map);
             atlas = atlasRoom;
             trainPictures = trainRoom;
+            pickupPictures = pickupsRoom;
 #if HLDS_WITH(OPFOR)
             ctfPictures = ctfRoom;
 #endif
@@ -206,10 +217,17 @@ namespace hlrt
         // (No overlays, the child: always there, read once as it starts.)
         std::uint8_t *const atlas = atlasRoom;
         std::uint8_t *const trainPictures = trainRoom;
+        std::uint8_t *const pickupPictures = pickupsRoom;
 #if HLDS_WITH(OPFOR)
         std::uint8_t *const ctfPictures = ctfRoom;
 #endif
 #endif
+
+        /// Texel `at` of such pictures.
+        inline int levelOf(const std::uint8_t *pictures, int at)
+        {
+            return (pictures[at >> 1] >> ((at & 1) * 4)) & 15;
+        }
 
         /// Its sprites' sheet: video bank F, 256 by 128 in sixteen colours,
         /// which follows TopText's (bank G) in the sprites' tiles -- tile 512
@@ -320,7 +338,8 @@ namespace hlrt
         /// seven steps of brightness in each (colours 1..7); the display's
         /// own also has its red in 8..14 (low health, in the same row).
         /// The marks' (one for each side) and the kinds of hurt's change as
-        /// they fade: set in the vertical blank.
+        /// they fade: set in the vertical blank; and a line's of what the
+        /// player has taken, in 8..14 of a mark's.
         constexpr int kBankHud = 1, kBankWhite = 2, kBankDim = 3, kBankRed = 4, kBankFlash = 5, kBankPain = 6,
                       kBankHurts = 10;
 #ifndef HLDS_CHILD
@@ -329,16 +348,16 @@ namespace hlrt
 
         /// The sprites: after TopText's sixteen.
         constexpr int kFirstSprite = 16;
-        constexpr int kSprites = 34;
+        constexpr int kSprites = 38;
         static_assert(GlowLayer::kFirstSprite == kFirstSprite + kSprites);
         std::uint16_t shadow[kSprites][3];
-        std::uint16_t flashColour = 0, painColour[4][7] = {}, hurtColour[7] = {};
+        std::uint16_t flashColour = 0, painColour[4][14] = {}, hurtColour[7] = {};
         /// What each of the wash's fifteen colours is this frame (fillWash).
         std::uint16_t washRamp[15] = {};
         /// What the vertical blank puts in the sprites' table: shadow, once
         /// it is whole (a frame's sprites half made are never shown).
         std::uint16_t shown[kSprites][3];
-        std::uint16_t shownWash[15] = {}, shownPain[4][7] = {}, shownHurt[7] = {};
+        std::uint16_t shownWash[15] = {}, shownPain[4][14] = {}, shownHurt[7] = {};
 
         /// `colour` at `level` sevenths, and at `strength` (of 256).
         std::uint16_t shade(std::uint16_t colour, int level, int strength = 256)
@@ -353,7 +372,7 @@ namespace hlrt
                 SPRITE_PALETTE[bank * 16 + first + level - 1] = shade(colour, level);
         }
         /// ... into one of the ramps the vertical blank writes.
-        void ramp(std::uint16_t (&to)[7], std::uint16_t colour, int strength)
+        void ramp(std::uint16_t *to, std::uint16_t colour, int strength)
         {
             for (int level = 1; level <= 7; ++level)
                 to[level - 1] = shade(colour, level, strength);
@@ -389,7 +408,7 @@ namespace hlrt
             {
                 for (int dx = skip; dx < from.w; ++dx)
                 {
-                    int level = atlas[(from.y + dy) * kHudAtlasWidth + from.x + dx] >> 5;
+                    int level = levelOf(atlas, (from.y + dy) * kHudAtlasWidth + from.x + dx);
                     if (add && level != 0)
                     {
                         const int was = sheet.at(x + dx, y + dy);
@@ -413,7 +432,7 @@ namespace hlrt
                 for (int dx = 0; dx < 32; ++dx)
                 {
                     const int level = dx < from.w && dy < from.h
-                                          ? trainPictures[(from.y + dy) * kHudTrainWidth + from.x + dx] >> 5
+                                          ? levelOf(trainPictures, (from.y + dy) * kHudTrainWidth + from.x + dx)
                                           : 0;
                     sheet.pixel(x + dx, y + dy, level);
                 }
@@ -432,7 +451,7 @@ namespace hlrt
             {
                 for (int dx = 0; dx < from.w; ++dx)
                 {
-                    const int level = ctfPictures[(from.y + dy) * kHudCtfWidth + from.x + dx] >> 5;
+                    const int level = levelOf(ctfPictures, (from.y + dy) * kHudCtfWidth + from.x + dx);
                     if (level != 0)
                         sheet.pixel(x + dx, y + dy, level + base);
                 }
@@ -510,6 +529,30 @@ namespace hlrt
                                                      RGB15(31, 0, 0)};  // the accelerator
         static_assert(kPowerupRegeneration == 1 && kPowerupPortableHev == 2 && kPowerupLongJump == 3 &&
                       kPowerupBackpack == 4 && kPowerupAccelerator == 5);
+#endif
+
+        /// The pictures of `file` (A3I5, `width` by `height`), as levels: the
+        /// first `bytes` of them into `to`. False if the card has not got it.
+        bool readLevels(const char *file, int width, int height, std::uint8_t *to, std::size_t bytes)
+        {
+            // (Its room only for now: not kept beside a map.)
+            const std::size_t room = static_cast<std::size_t>(width) * height + 64;
+            auto *body = static_cast<std::uint8_t *>(std::malloc(room));
+            hldata::TextureHeader header;
+            const bool ok = body != nullptr &&
+                            TextureCache::readFile(global.commonPath(file).c_str(), width, height, 1, header, body, room) &&
+                            header.texelBytes >= bytes * 2;
+            for (std::size_t n = 0; ok && n < bytes; ++n)
+                to[n] = static_cast<std::uint8_t>(body[n * 2] >> 5 | (body[n * 2 + 1] >> 5) << 4);
+            std::free(body);
+            return ok;
+        }
+
+        /// What the player has just taken (HlPickups.hpp), and (Decay) how
+        /// they stand.
+        HudPickups pickups;
+#if HLDS_WITH(DECAY)
+        int pickupsSeat = 0; ///< whose things `pickups` last looked at
 #endif
 
         /// `value` in the display's digits, its last digit ending at `right`.
@@ -696,6 +739,48 @@ namespace hlrt
             const int digit[3] = {value / 100, value / 10 % 10, value % 10};
             for (int k = hudFieldFirst(value); k < 3; ++k)
                 put(hudDs(x640 + k * kHud640DigitStep), hud640Digit(digit[k]));
+        }
+        /// A picture of what the player takes (kHudPickupsFile) onto the
+        /// sheet at (x, y), as blit() puts the display's.
+        void blitPickup(int x, int y, UiRect from, int base)
+        {
+            touchRows(y, from.h);
+            for (int dy = 0; dy < from.h; ++dy)
+            {
+                for (int dx = 0; dx < from.w; ++dx)
+                {
+                    const int level = levelOf(pickupPictures, (from.y + dy) * kHudPickupsWidth + from.x + dx);
+                    if (level != 0)
+                        sheet.pixel(x + dx, y + dy, level + base);
+                }
+            }
+        }
+        /// A line of what the player has taken, in colours 8..14 of the
+        /// sheet's 64 by 16 at (x, y), which shows from `left` of the screen
+        /// to its right edge. `pictures`: the card has them (a kind of
+        /// ammunition's is the display's own).
+        void pickupLine(const HudPickups::Line &line, int x, int y, int left, bool pictures)
+        {
+            if (line.kind == HudPickups::kAmmo)
+            {
+                const UiRect icon = hudCarriedPicture(line.which);
+                blit(x + hudDs(kHud640Width - kHud640AmmoSide) - left, y, icon, 7);
+                // (The number in the small letters, as the game's is in its
+                // own text's; in the middle of the picture's height.)
+                const FontView &font = touchCanvas.font(kFontSmall);
+                const Ink ink = font.ok() && font.header->outlined ? Ink{{0, 0, 14, 14}} : Ink{{0, 10, 12, 14}};
+                char text[8];
+                std::snprintf(text, sizeof(text), "%d", line.amount);
+                drawText(sheet, font, x + hudDs(kHud640PickupNumberEnd) - left - textWidth(font, text), y, text, ink);
+            }
+            else if (pictures)
+            {
+                const int cell = line.kind == HudPickups::kWeapon ? hudPickupWeaponCell(activeGame, line.which) : -1;
+                if (line.kind == HudPickups::kItem)
+                    blitPickup(x + 32, y, hudItemPicture(line.which), 7);
+                else if (cell >= 0)
+                    blitPickup(x, y, hudPickupCell(cell), 7);
+            }
         }
         /// The game's colours: its yellowish (255, 160, 0; the game's own,
         /// HlGame.hpp), the red of low health (250, 0, 0) and of an empty
@@ -945,59 +1030,33 @@ namespace hlrt
         // 320 set's.
         if (!atlas_ && global.hasData)
         {
-            // (Only for now: not kept beside a map.)
-            constexpr std::size_t kBody = kHudAtlasWidth * kHudAtlasHeight + 64;
-            auto *body = static_cast<std::uint8_t *>(std::malloc(kBody));
-            hldata::TextureHeader header;
-            for (const char *file : body != nullptr ? std::initializer_list<const char *>{kHud640File, kHudAtlasFile}
-                                                    : std::initializer_list<const char *>{})
+            for (const char *file : {kHud640File, kHudAtlasFile})
             {
-                if (TextureCache::readFile(global.commonPath(file).c_str(), kHudAtlasWidth, kHudAtlasHeight, 1, header,
-                                           body, kBody) &&
-                    header.texelBytes == kAtlasBytes)
-                {
-                    std::memcpy(atlas, body, kAtlasBytes);
-                    atlas_ = true;
-                    atlas640_ = file == kHud640File;
-                    sheetMade = false;
-                    break;
-                }
+                if (!readLevels(file, kHudAtlasWidth, kHudAtlasHeight, atlas, kAtlasBytes))
+                    continue;
+                atlas_ = true;
+                atlas640_ = file == kHud640File;
+                sheetMade = false;
+                break;
             }
-            std::free(body);
         }
-        // The train's pictures, the same way (a card cooked before them has
-        // none, and shows none).
-        if (!train_ && global.hasData)
+        // The train's, and those of what the player takes, the same way (a
+        // card cooked before them has none, and shows none).
+        if (!train_ && global.hasData && readLevels(kHudTrainFile, kHudTrainWidth, kHudTrainHeight, trainPictures, kTrainBytes))
         {
-            constexpr std::size_t kBody = kHudTrainWidth * kHudTrainHeight + 64;
-            auto *body = static_cast<std::uint8_t *>(std::malloc(kBody));
-            hldata::TextureHeader header;
-            if (TextureCache::readFile(global.commonPath(kHudTrainFile).c_str(), kHudTrainWidth, kHudTrainHeight, 1,
-                                       header, body, kBody) &&
-                header.texelBytes == kTrainBytes)
-            {
-                std::memcpy(trainPictures, body, kTrainBytes);
-                train_ = true;
-                shownTrain = -1;
-            }
-            std::free(body);
+            train_ = true;
+            shownTrain = -1;
         }
+        if (!pickups_ && global.hasData)
+            pickups_ = readLevels(kHudPickupsFile, kHudPickupsWidth, hudPickupsHeight(kBuiltGame), pickupPictures,
+                                  kPickupsBytes);
+        pickups.clear();
 #if HLDS_WITH(OPFOR)
         // ... and Capture the Flag's (only Opposing Force's cook has them).
-        if (!ctf_ && global.hasData)
+        if (!ctf_ && global.hasData && readLevels(kHudCtfFile, kHudCtfWidth, kHudCtfHeight, ctfPictures, kCtfBytes))
         {
-            constexpr std::size_t kBody = kCtfBytes + 64;
-            auto *body = static_cast<std::uint8_t *>(std::malloc(kBody));
-            hldata::TextureHeader header;
-            if (TextureCache::readFile(global.commonPath(kHudCtfFile).c_str(), kHudCtfWidth, kHudCtfHeight, 1, header,
-                                       body, kBody) &&
-                header.texelBytes == kCtfBytes)
-            {
-                std::memcpy(ctfPictures, body, kCtfBytes);
-                ctf_ = true;
-                shownPowerup = -1;
-            }
-            std::free(body);
+            ctf_ = true;
+            shownPowerup = -1;
         }
 #endif
     }
@@ -1006,6 +1065,7 @@ namespace hlrt
     {
         atlas_ = false;
         train_ = false;
+        pickups_ = false;
         sheetMade = false;
 #if HLDS_WITH(OPFOR)
         ctf_ = false;
@@ -1013,6 +1073,7 @@ namespace hlrt
 #if HL_OVL_COUNT > 0
         atlas = nullptr;
         trainPictures = nullptr;
+        pickupPictures = nullptr;
 #if HLDS_WITH(OPFOR)
         ctfPictures = nullptr;
 #endif
@@ -1272,6 +1333,22 @@ namespace hlrt
         hurtKinds_ = 0;
         hurtPulse = HudHurts::pulse(now);
         hurts.tick(now, hurtPulse);
+        // What the player has taken since the last frame. (The time a menu
+        // is over the game is none of theirs.)
+        static std::uint32_t last = 0;
+        const std::uint32_t gone = now - last;
+        last = now;
+        pickups.tick(gone < 100 ? static_cast<int>(gone) : 100);
+#if HLDS_WITH(DECAY)
+        if (hudSeat() != pickupsSeat)
+        {
+            // (The other woman's things, played by one: not taken.)
+            pickupsSeat = hudSeat();
+            pickups.clear();
+        }
+#endif
+        pickups.look(player.state, taken_);
+        taken_ = 0;
         if (game.logic.camera >= 0)
         {
             // (Nothing of it over a view from a trigger_camera.)
@@ -1319,6 +1396,7 @@ namespace hlrt
     void HudDraw::clear()
     {
         spritesLive_ = false;
+        pickups.clear();
         for (int n = 0; n < kSprites; ++n)
             hide(n);
         flashColour = 0;
@@ -1539,19 +1617,23 @@ namespace hlrt
 
     /// compose() with the 640 set, where the game puts each piece. The sheet
     /// (bank F, as compose's) is laid out as:
-    ///   rows  0..31, all across:   the bottom row of the screen (y 160..191)
+    ///   rows  0..31, all across:   the bottom row of the screen (y 160..191),
+    ///                              but x 96..159, where it has nothing:
+    ///                              (Decay) how the player stands, at x 96
     ///   rows 32..63, x 0..127:     the marks of a hurt from the front, the back
-    ///   rows 32..63, x 128..255:   four kinds of hurt's pictures
+    ///   rows 32..63, x 128..255:   the pictures of up to four kinds of hurt
     ///   rows 64..127, x 0..63:     the solid block (colour 1) of being hurt
     ///   rows 64..127, x 64..127:   the marks from the right, the left
-    ///   rows 64..95, x 128..255:   the other four kinds of hurt's pictures
+    ///   rows 64..95, x 128..255:   the four lines of what the player has taken
     ///   rows 96..111, x 128..143:  the crosshair; x 160..191: the lamp
     ///   rows 96..111, x 144..159:  (Capture the Flag) the power-up carried
     ///   rows 112..127, x 128..191: (Capture the Flag) each team's piece
     ///   rows 96..127, x 192..223:  how a driven train is going
-    /// The sprites: 0..3 the bottom row, 4 the lamp, 5 the crosshair, 6..13
-    /// the kinds of hurt, 14..17 the marks, 18..29 the red of being hurt, 30
-    /// the train, 31 the power-up, 32 and 33 the teams' pieces.
+    /// The sprites: 0..3 the bottom row, 4 the lamp, 5 the crosshair, 6..9
+    /// the kinds of hurt, 10..13 and 34..37 the left and the right halves of
+    /// the lines, 14..17 the marks, 18..29 the red of being hurt, 30 the
+    /// train, 31 the power-up, or (Decay) how the player stands, 32 and 33 the
+    /// teams' pieces.
     void HudDraw::compose640()
     {
         static int shownHealth = -1, shownArmor = -1, shownWeapon = -1, shownClip = -1, shownSpare = -1,
@@ -1565,8 +1647,10 @@ namespace hlrt
 #endif
         constexpr int kMarkCell[4][2] = {{0, 32}, {64, 64}, {64, 32}, {96, 64}};
         constexpr int kLampCell[2] = {160, 96}, kCrosshairCell[2] = {128, 96}, kTrainCell[2] = {192, 96};
-        auto hurtCell = [](int kind) { return 128 + (kind & 3) * 32; };
-        auto hurtRow = [](int kind) { return kind < 4 ? 32 : 64; };
+        constexpr int kHurtsMost = 4, kHurtX = 128, kHurtY = 32, kPickupX = 128, kPickupY = 64;
+        // (What is in the hurts' four places, and in the four lines'.)
+        static std::int8_t shownHurts[kHurtsMost];
+        static HudPickups::Line shownLines[HudPickups::kLines];
         for (int n = 0; n < kSprites; ++n)
             hide(n);
         flashColour = 0;
@@ -1605,8 +1689,6 @@ namespace hlrt
             makeWash();
             for (int n = 0; n < 4; ++n)
                 blit(kMarkCell[n][0], kMarkCell[n][1], kHud640Pain[n]);
-            for (int k = 0; k < HudHurts::kKinds; ++k)
-                blit(hurtCell(k), hurtRow(k), hud640Hurt(k));
             blit(kCrosshairCell[0] + 3, kCrosshairCell[1] + 3, kHud640Crosshair);
             ramp(kBankHud, 1, kYellowish);
             ramp(kBankHud, 8, kPainRed);
@@ -1616,6 +1698,9 @@ namespace hlrt
             shownHealth = shownArmor = shownWeapon = shownClip = shownSpare = shownLamp = -1;
             shownExtra = -2;
             shownTrain = -1;
+            std::memset(shownHurts, -1, sizeof(shownHurts));
+            for (HudPickups::Line &line : shownLines)
+                line = HudPickups::Line();
 #if HLDS_WITH(OPFOR)
             shownCtf = -2;
             shownPowerup = -1;
@@ -1667,9 +1752,17 @@ namespace hlrt
             ramp(hurtColour, noHev ? kRedish : hudYellowish(), hurtPulse);
             for (int k = 0; k < HudHurts::kKinds; ++k)
             {
-                if (hurts.stacked[k] >= 0)
-                    sprite(6 + k, hudDs(hud640HurtAt(hurts.stacked[k]).x), hudDs(hud640HurtAt(hurts.stacked[k]).y), 0, 2,
-                           hurtCell(k), hurtRow(k), kBankHurts);
+                // (The four newest: more at once is next to never.)
+                const int at = hurts.stacked[k], x = kHurtX + at * 32;
+                if (at < 0 || at >= kHurtsMost)
+                    continue;
+                if (shownHurts[at] != k)
+                {
+                    shownHurts[at] = static_cast<std::int8_t>(k);
+                    fillSheet(x, kHurtY, 32, 32, 0);
+                    blit(x, kHurtY, hud640Hurt(k));
+                }
+                sprite(6 + at, hudDs(hud640HurtAt(at).x), hudDs(hud640HurtAt(at).y), 0, 2, x, kHurtY, kBankHurts);
             }
         }
         if (!suit_)
@@ -1688,7 +1781,8 @@ namespace hlrt
             shownClip = clip_;
             shownSpare = spare_;
             shownExtra = extra_;
-            fillSheet(0, 0, 256, 32, 0);
+            fillSheet(0, 0, 96, 32, 0);
+            fillSheet(160, 0, 96, 32, 0);
             constexpr int kTop = 160;
             const int row = hudDs(kHud640NumberY) - kTop;
             auto bar = [&](int x640) { fillSheet(hudDs(x640), row, 1, kHud640DigitHeight, 6); };
@@ -1732,8 +1826,32 @@ namespace hlrt
                 }
             }
         }
-        for (int k = 0; k < 4; ++k)
-            sprite(k, k * 64, 160, 1, 3, k * 64, 0, kBankHud);
+        sprite(0, 0, 160, 1, 3, 0, 0, kBankHud);
+        sprite(1, 64, 160, 0, 2, 64, 0, kBankHud); // (32 square: nothing is between the two halves)
+        sprite(2, 160, 160, 0, 2, 160, 0, kBankHud);
+        sprite(3, 192, 160, 1, 3, 192, 0, kBankHud);
+        // What the player has just taken, up the right over the ammunition:
+        // its picture against the edge, how much before it.
+        for (int k = 0; k < HudPickups::kLines; ++k)
+        {
+            const HudPickups::Line &line = pickups.lines[k];
+            if (line.kind == HudPickups::kNone)
+                continue;
+            const int x = kPickupX + (k & 1) * 64, y = kPickupY + (k >> 1) * 16;
+            constexpr int kLeft = 256 - kHudPickupWidth;
+            if (!(line == shownLines[k]))
+            {
+                shownLines[k] = line;
+                fillSheet(x, y, kHudPickupWidth, kHudPickupHeight, 0);
+                pickupLine(line, x, y, kLeft, pickups_);
+            }
+            const bool dry = line.kind == HudPickups::kWeapon && weaponDry(player.state, line.which);
+            ramp(painColour[k] + 7, dry || noHev ? kRedish : hudYellowish(), HudPickups::strength(line));
+            const int top = hudDs(hud640PickupAt(k)) + 1;
+            if (line.kind == HudPickups::kWeapon) // (the others are all in the right half)
+                sprite(10 + k, kLeft, top, 1, 2, x, y, kBankPain + k);
+            sprite(34 + k, kLeft + 32, top, 1, 2, x + 32, y, kBankPain + k); // 32 by 16
+        }
 #if HLDS_WITH(OPFOR)
         // Capture the Flag: each team's piece at the lower left, in its
         // colour (ctfPiece); the power-up carried at the left, half way up,
@@ -1844,7 +1962,7 @@ namespace hlrt
             SPRITE_PALETTE[kBankFlash * 16 + 1 + i] = shownWash[i];
         for (int n = 0; n < 4; ++n)
         {
-            for (int level = 0; level < 7; ++level)
+            for (int level = 0; level < 14; ++level)
                 SPRITE_PALETTE[(kBankPain + n) * 16 + 1 + level] = shownPain[n][level];
         }
         for (int level = 0; level < 7; ++level)

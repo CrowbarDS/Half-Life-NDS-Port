@@ -111,6 +111,10 @@ namespace hlrt
         /// Hurt by these kinds (HlPlayerMove.hpp's kHurt* bits): each one's
         /// picture shown at the left for a while, as the game shows them.
         void addHurt(unsigned kinds) { hurtKinds_ |= kinds; }
+        /// Things taken this frame that have a picture (kHudItem* bits):
+        /// listed at the right, as the game lists them. (Ammunition and
+        /// weapons are seen by draw() for itself.)
+        void setTaken(unsigned items) { taken_ |= items; }
         /// Once a frame, after the pass: what the sprites are to show.
         void draw();
         /// Nothing of the display shown (no game: the title).
@@ -225,6 +229,8 @@ namespace hlrt
         bool atlas_ = false; ///< the display's pictures are read (HudDraw.arm.cpp)
         bool spritesLive_ = false;
         bool atlas640_ = false; ///< ... and they are the 640 set's (kHud640File)
+        bool pickups_ = false; ///< the pictures of what the player takes are read (kHudPickupsFile)
+        unsigned taken_ = 0;
         bool train_ = false; ///< the pictures of a driven train's speed are read (kHudTrainFile)
 #if HLDS_WITH(OPFOR)
         bool ctf_ = false; ///< ... and Capture the Flag's (kHudCtfFile)

@@ -1845,7 +1845,7 @@ namespace hlrt
                     actorPlay(actors, held, nameHash(weapon_.anim), true);
             }
             weapon_.anim = nullptr;
-            actors.got = 0;
+            actors.got &= kGotPictures; // (the display's, below)
         }
         // The monsters, and what else moves of itself (what is thrown or
         // fired, pieces, corpses), after the player's move and weapons -- as
@@ -2068,6 +2068,8 @@ namespace hlrt
 #if HLDS_WITH(HUNGER)
             hudDraw.setNoHev(suitNoHev(player.state));
 #endif
+            hudDraw.setTaken((actors.got & kGotPictures) >> kGotPictureShift);
+            actors.got &= ~kGotPictures;
 #if HLDS_WITH(DECAY)
             hudDraw.setCharge(inv.current != kWeaponVorti || weapon_.loading != 1 ? 0
                               : weapon_.loadMs < decay::vorti::kLeastMs         ? 1

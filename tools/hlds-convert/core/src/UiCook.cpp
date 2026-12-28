@@ -7,7 +7,9 @@
 #include <cstring>
 #include <map>
 
+#include "HlHudLayout.hpp"
 #include "HlLevel.hpp"
+#include "HlPickups.hpp"
 #include "HlPlayerMove.hpp"
 #include "hlds/AtomicWrite.hpp"
 #include "hlds/Lz77.hpp"
@@ -438,6 +440,123 @@ namespace hlds
             return false;
         out = std::move(atlas);
         return true;
+    }
+
+    RgbaImage hudPickupPictures(int game, const std::vector<HudPiece> &pieces, const std::vector<HudPiece> &weapons,
+                                const std::function<const SprFile *(const std::string &)> &sheetOf, int &made)
+    {
+        RgbaImage atlas;
+        atlas.width = hldata::kHudPickupsWidth;
+        atlas.height = hldata::hudPickupsHeight(game);
+        atlas.rgba.assign(static_cast<std::size_t>(atlas.width) * atlas.height * 4, 0);
+        made = 0;
+        constexpr int kFaint = 32;
+        std::map<std::string, RgbaImage> frames;
+        const auto frameOf = [&](const std::string &name) -> const RgbaImage &
+        {
+            if (frames.count(name) == 0)
+            {
+                const SprFile *sheet = sheetOf(name);
+                RgbaImage image = sheet != nullptr ? additiveFrame(*sheet, 0) : RgbaImage();
+                // (The weapons are on a faint grey, 21 to 29 of 255: no part
+                // of a picture's own shape, and put back whole below.)
+                for (std::size_t at = 3; at < image.rgba.size(); at += 4)
+                    image.rgba[at] = image.rgba[at] < kFaint ? 0 : image.rgba[at];
+                frames[name] = std::move(image);
+            }
+            return frames[name];
+        };
+        // `piece`, which the game shows `in` from the screen's right edge,
+        // into `cell`, against its right: what of its box it fills (a
+        // column lit from top to bottom at an edge is not of it:
+        // weaponIcons), at 0.4 if that fits.
+        const auto fit = [&](const HudPiece &piece, int in, hldata::UiRect cell)
+        {
+            const RgbaImage &from = frameOf(piece.sprite);
+            const auto lit = [&](int x, int y)
+            {
+                return piece.x + x < from.width && piece.y + y < from.height && from.at(piece.x + x, piece.y + y)[3] != 0;
+            };
+            const auto litDown = [&](int x)
+            {
+                for (int y = 0; y < piece.h; ++y)
+                {
+                    if (!lit(x, y))
+                        return false;
+                }
+                return true;
+            };
+            int left = 0, right = piece.w;
+            while (left < right && litDown(left))
+                ++left;
+            while (right > left && litDown(right - 1))
+                --right;
+            int x0 = piece.w, y0 = piece.h, x1 = 0, y1 = 0;
+            for (int y = 0; y < piece.h; ++y)
+            {
+                for (int x = left; x < right; ++x)
+                {
+                    if (!lit(x, y))
+                        continue;
+                    x0 = std::min(x0, x), x1 = std::max(x1, x + 1);
+                    y0 = std::min(y0, y), y1 = std::max(y1, y + 1);
+                }
+            }
+            if (x1 <= x0)
+                return;
+            const int gap = static_cast<int>(std::lround((piece.w + in - x1) * 0.4));
+            const double scale = std::min(
+                {0.4, static_cast<double>(cell.h) / (y1 - y0), static_cast<double>(cell.w - gap) / (x1 - x0)});
+            const int wide = std::max(1, static_cast<int>(std::lround((x1 - x0) * scale))),
+                      high = std::max(1, static_cast<int>(std::lround((y1 - y0) * scale)));
+            // (The cell is shown a row under the game's place: HudDraw.)
+            const int top = std::clamp(static_cast<int>(std::lround(y0 * 0.4)) - 1, 0, cell.h - high);
+            shrinkInto(atlas, from, piece.x + x0, piece.y + y0, x1 - x0, y1 - y0,
+                       hldata::UiRect{static_cast<std::uint8_t>(cell.x + cell.w - gap - wide),
+                                      static_cast<std::uint8_t>(cell.y + top), static_cast<std::uint8_t>(wide),
+                                      static_cast<std::uint8_t>(high)});
+            ++made;
+        };
+        const bool shift = game == hldata::kGameBlueShift;
+        const char *const kItems[hldata::kHudItems] = {shift ? "item_armorvest" : "item_battery", "item_healthkit",
+                                                       "item_longjump", shift ? "item_helmet" : ""};
+        for (int n = 0; n < hldata::kHudItems; ++n)
+        {
+            if (const HudPiece *piece = hudPiece(pieces, kItems[n], 640))
+                fit(*piece, hldata::kHud640ItemIn, hldata::hudItemPicture(n));
+        }
+        for (int w = 1; w < static_cast<int>(weapons.size()); ++w)
+        {
+            const int cell = hldata::hudPickupWeaponCell(game, w);
+            if (cell < 0 || weapons[static_cast<std::size_t>(w)].sprite.empty())
+                continue;
+            const HudPiece &piece = weapons[static_cast<std::size_t>(w)];
+            const hldata::UiRect to = hldata::hudPickupCell(cell);
+            const int before = made;
+            fit(piece, 0, to);
+            // The faint box the game shows it in, if its sheet has one: all
+            // of the cell, at the least the display's sprites can be lit.
+            const SprFile *sheet = sheetOf(piece.sprite);
+            const RgbaImage grey = sheet != nullptr ? additiveFrame(*sheet, 0) : RgbaImage();
+            int faint = 0;
+            for (int y = piece.y; y < std::min(piece.y + piece.h, grey.height); ++y)
+            {
+                for (int x = piece.x; x < std::min(piece.x + piece.w, grey.width); ++x)
+                    faint += grey.at(x, y)[3] >= 16 && grey.at(x, y)[3] < kFaint;
+            }
+            if (made == before || faint * 3 < piece.w * piece.h)
+                continue;
+            for (int y = to.y; y < to.y + to.h; ++y)
+            {
+                for (int x = to.x; x < to.x + to.w; ++x)
+                {
+                    std::uint8_t *p = atlas.at(x, y);
+                    if (p[3] < 40)
+                        p[0] = p[1] = p[2] = 255, p[3] = 40;
+                }
+            }
+        }
+        return atlas;
     }
 
     bool slaveSightPictures(const std::vector<HudPiece> &pieces,

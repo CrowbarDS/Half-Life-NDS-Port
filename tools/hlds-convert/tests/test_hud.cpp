@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "HlHudLayout.hpp"
+#include "HlMonsters.hpp"
+#include "HlPickups.hpp"
 #include "HlSaveState.hpp"
 #include "TestBspBuilder.hpp"
 
@@ -141,10 +143,121 @@ namespace
         appendState(without, plain);
         check(with == without && stateBytes(player) == stateBytes(plain), "the kinds are no part of a save");
     }
+
+    /// What the player takes, listed as the game's pickup history lists it.
+    void testPickups()
+    {
+        // ammohistory.cpp at 640: the lowest line at 480 - (32 + 2 * 45),
+        // each next one 45 + 5 up; ammunition's number 14 before its picture.
+        check(hudDs(hud640PickupAt(0)) == 143 && hudDs(hud640PickupAt(1)) == 123 && hudDs(hud640PickupAt(3)) == 83 &&
+                  kHud640PickupNumberEnd == 602,
+              "the lines start at 143 and go up by 20");
+        check(hudDs(hud640PickupAt(0)) + 1 + kHudPickupHeight <= 160, "... over the bottom row");
+        // Every weapon of each game has a cell of its own in its picture.
+        for (int game = 0; game < kGameCount; ++game)
+        {
+            std::uint32_t used = 0;
+            bool apart = true;
+            for (int w = 0; w < kWeaponCount; ++w)
+            {
+                const int cell = hudPickupWeaponCell(game, w);
+                if (cell < 0)
+                    continue;
+                apart = apart && cell >= (game == kGameDecay ? 4 : 2) && cell < hudPickupCells(game) && !(used >> cell & 1u);
+                used |= 1u << cell;
+            }
+            check(apart && __builtin_popcount(used) == hudPickupCells(game) - (game == kGameDecay ? 4 : 2) &&
+                      (hudPickupCells(game) + 1) / 2 * kHudPickupHeight <= hudPickupsHeight(game),
+                  "each weapon's picture has a cell of its own");
+        }
+
+        const GameId was = activeGame;
+        activeGame = kGameHalfLife;
+        PlayerState player;
+        Arsenal arsenal;
+        player.arsenal = &arsenal;
+        std::uint32_t got = 0;
+        const auto take = [&](ItemKind item)
+        {
+            const bool took = hldata::detail::itemTake(player, static_cast<std::uint8_t>(item), got);
+            return took ? gotPicture(static_cast<std::uint8_t>(item)) >> kGotPictureShift : 0u;
+        };
+        HudPickups list;
+        take(ItemKind::Glock);
+        list.look(player, 0);
+        check(!list.any(), "what the player comes with is not listed");
+        list.look(player, take(ItemKind::GlockClip));
+        check(list.lines[0].kind == HudPickups::kAmmo && list.lines[0].which == 0 && list.lines[0].amount == 17,
+              "a clip of the pistol's: 17, at the bottom");
+        // A new shotgun: the four shells past its eight, then its line.
+        list.look(player, take(ItemKind::Shotgun));
+        check(list.lines[1].kind == HudPickups::kAmmo && list.lines[1].which == 3 && list.lines[1].amount == 4 &&
+                  list.lines[2].kind == HudPickups::kWeapon && list.lines[2].which == kWeaponShotgun,
+              "what is over a new shotgun's clip, and the shotgun over it, each its own line");
+        player.health = 50;
+        list.look(player, take(ItemKind::HealthKit));
+        check(list.lines[3].kind == HudPickups::kItem && list.lines[3].which == kHudItemHealthKit, "a medkit, over them");
+        player.inv.have |= kHaveSuit;
+        list.look(player, take(ItemKind::Battery));
+        check(list.lines[0].kind == HudPickups::kItem && list.lines[0].which == kHudItemBattery &&
+                  list.lines[2].kind == HudPickups::kWeapon,
+              "the next is at the bottom again, the others where they were");
+        // Not taken: a reload, a shot, a charger.
+        for (HudPickups::Line &line : list.lines)
+            line = HudPickups::Line();
+        player.inv.clipGlock = 17;
+        player.inv.ammo9mm = 0;
+        player.inv.armor = 90;
+        player.health = 99;
+        arsenal.hornets = 8;
+        list.look(player, 0);
+        check(!list.any(), "a reload, a charger and the hornets that grow back are not listed");
+        player.inv.ammo9mm = 245;
+        list.look(player, 0);
+        list.clear();
+        list.look(player, 0);
+        list.look(player, take(ItemKind::GlockClip));
+        check(list.lines[0].amount == 5, "only as much as there was room for");
+        list.look(player, take(ItemKind::GlockClip));
+        check(list.next == 1, "... and nothing with none");
+        // Five seconds: whole for two, then fading.
+        check(HudPickups::strength(list.lines[0]) == 256, "a new line is as bright as it goes");
+        list.tick(1700);
+        check(HudPickups::strength(list.lines[0]) == 256, "... for a second and a half");
+        list.tick(1700);
+        const int half = HudPickups::strength(list.lines[0]);
+        check(half > 120 && half < 136, "... then fades: 1.6 seconds left, half as bright");
+        list.tick(1599);
+        check(list.any(), "... to nothing at five seconds");
+        list.tick(1);
+        check(!list.any(), "... when it goes");
+        player.inv.ammoBuck = 0;
+        list.look(player, 0);
+        list.look(player, take(ItemKind::Buckshot));
+        check(list.lines[0].kind == HudPickups::kAmmo && list.lines[0].amount == 12,
+              "with none left the next is at the bottom");
+        // Dead, and set on their feet with other things.
+        list.clear();
+        list.look(player, 0);
+        player.health = 0;
+        list.look(player, 0);
+        player.health = 100;
+        player.inv.ammo9mm = 250;
+        player.inv.ammo357 = 36;
+        list.look(player, 0);
+        check(!list.any(), "what a player is set on their feet with is not listed");
+        activeGame = kGameBlueShift;
+        check(gotPicture(static_cast<std::uint8_t>(ItemKind::Battery)) == 0 &&
+                  gotPicture(static_cast<std::uint8_t>(ItemKind::ArmorVest)) != 0,
+              "Blue Shift lists a vest, and has no picture for a battery");
+        activeGame = was;
+    }
+
 } // namespace
 
 int main()
 {
+    testPickups();
     testPlaces();
     testHurts();
     testKinds();

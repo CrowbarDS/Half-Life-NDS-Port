@@ -53,6 +53,26 @@ namespace hldata
     inline constexpr int kAirtankRechargeMs = 30000; ///< before an air tank gives again
     inline constexpr std::uint32_t kGotWeapon = 2; ///< ... and it was a weapon not had before
     inline constexpr std::uint32_t kGotHurt = 4;   ///< a monster hurt the player
+    /// ... and which of the things the display has a picture of it was
+    /// (kHudItem*, from this bit up): for the display alone, which clears
+    /// them.
+    inline constexpr int kGotPictureShift = 3;
+    inline constexpr std::uint32_t kGotPictures = ((1u << kHudItems) - 1) << kGotPictureShift;
+    inline std::uint32_t gotPicture(std::uint8_t item)
+    {
+        switch (static_cast<ItemKind>(item))
+        {
+        // (Blue Shift's display has no battery: its place is the vest's.)
+        case ItemKind::Battery: return activeGame == kGameBlueShift ? 0 : 1u << (kGotPictureShift + kHudItemBattery);
+        case ItemKind::HealthKit: return 1u << (kGotPictureShift + kHudItemHealthKit);
+        case ItemKind::LongJump: return 1u << (kGotPictureShift + kHudItemLongJump);
+#if HLDS_WITH(SHIFT)
+        case ItemKind::ArmorVest: return 1u << (kGotPictureShift + kHudItemBattery);
+        case ItemKind::Helmet: return 1u << (kGotPictureShift + kHudItemHelmet);
+#endif
+        default: return 0;
+        }
+    }
 
     // What a weapon did this tick (weaponsTick's result).
     inline constexpr std::uint32_t kWeaponFired = 1;  ///< a shot, or a swing that missed
@@ -5337,7 +5357,7 @@ namespace hldata
             actorPlaceBox(a, index);
             return true;
         }
-        a.got |= kGotItem;
+        a.got |= kGotItem | gotPicture(actor.item);
         if (w.achievements != nullptr)
             w.achievements->push(AchEventType::Picked, 0, actor.item);
         if (actor.item == static_cast<std::uint8_t>(ItemKind::Suit))

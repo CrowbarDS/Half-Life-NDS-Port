@@ -26,7 +26,7 @@ namespace hlrt
         void onVblank();
 
         static constexpr int kSprites = 8;
-        static constexpr int kFirstSprite = 58; ///< after the glows' (GlowLayer: 50 + 8)
+        static constexpr int kFirstSprite = 62; ///< after the glows' (GlowLayer: 54 + 8)
 
     private:
         void place(const Game::MarkBox &box, int first, int tile, int bank);

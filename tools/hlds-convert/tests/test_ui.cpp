@@ -19,6 +19,7 @@
 #include "HlLevel.hpp"
 #include "HlPlayerMove.hpp"
 #include "HlLamp.hpp"
+#include "HlPickups.hpp"
 #include "HlLampPatch.hpp"
 #include "HlLampGrid.hpp"
 #include "HlLampCheck.hpp"
@@ -2633,6 +2634,52 @@ namespace
                 for (int n = 0; n < kHudAmmoMoreCount; ++n)
                     blank = blank && solid(hud640AmmoMore(n)) == 0;
                 check(blank, "Half-Life's leaves Opposing Force's own kinds of ammunition out");
+            }
+            {
+                // What the player takes: every one of Half-Life's weapons and
+                // its three items, each in its own cell, against the right.
+                std::map<std::string, SprFile> sheets;
+                const auto sheetOf = [&](const std::string &name) -> const SprFile *
+                {
+                    std::string unread;
+                    return sheets[name].load(valve + "/sprites/" + name + ".spr", unread) ? &sheets[name] : nullptr;
+                };
+                const auto script = [&](const std::string &name)
+                {
+                    std::vector<std::uint8_t> text;
+                    std::string unread;
+                    return readFile(valve + "/" + name, text, unread) ? parseHudScript(std::string(text.begin(), text.end()))
+                                                                      : std::vector<HudPiece>();
+                };
+                std::vector<HudPiece> weapons(kWeaponCount);
+                for (int w = 1; w < kWeaponFirstOpFor; ++w)
+                {
+                    const std::vector<HudPiece> its = script(kWeaponScripts[w]);
+                    if (const HudPiece *piece = hudPiece(its, "weapon", 640))
+                        weapons[static_cast<std::size_t>(w)] = *piece;
+                }
+                int made = 0;
+                const RgbaImage pictures =
+                    hudPickupPictures(kGameHalfLife, script("sprites/hud.txt"), weapons, sheetOf, made);
+                check(made == 14 + 3 && pictures.width == kHudPickupsWidth &&
+                          pictures.height == hudPickupsHeight(kGameHalfLife),
+                      "each weapon's and item's picture for the list of what is taken");
+                bool all = true;
+                for (int w = 1; w < kWeaponFirstOpFor; ++w)
+                {
+                    const UiRect cell = hudPickupCell(hudPickupWeaponCell(kGameHalfLife, w));
+                    int lit = 0, right = 0;
+                    for (int y = 0; y < cell.h; ++y)
+                    {
+                        for (int x = 0; x < cell.w; ++x)
+                        {
+                            if (pictures.at(cell.x + x, cell.y + y)[3] > 64)
+                                ++lit, right = std::max(right, x);
+                        }
+                    }
+                    all = all && lit > 40 && right > cell.w / 2;
+                }
+                check(all, "... each of them there to be seen, at the right of its cell");
             }
             if (read)
             {

@@ -1407,6 +1407,24 @@ Milestone 11, "levels of detail".
   100 ms later). One table (`shared/HlTouchLayout.hpp`) says where everything
   is, to the code that draws and the code that tests a touch alike. For
   a stylus in the left hand, "Buttons: left" in the options mirrors it.
+- **What was just taken** is listed up the right of the top screen, over the
+  ammunition, as the game's pickup history has it (`shared/HlPickups.hpp`):
+  a line for each kind of ammunition with how much, each new weapon (red
+  with nothing to fire), and each medkit, battery and long jump module. A
+  line stays five seconds and fades over its last three. There are four at
+  most, where the game's own screen has room for more; the fifth goes over
+  the first. What came with a new gun has its line first, then the gun.
+  - It only reads the game: each frame what the player carries is compared
+    with the frame before, and `ActorWorld::got` says which item was taken
+    (`kGotPictures`, which nothing but the display looks at). A map just
+    come to, a save read, a death and Decay's SWITCH start the comparing
+    over, so nothing is listed that was not taken.
+  - The pictures are cooked from the game's 640 set (`ui/pickups.htx`), and
+    drawn with the 640 display only. A card without the file still lists
+    the ammunition, whose pictures the display has anyway.
+  - The display's pictures are kept in RAM at four bits a texel. The marks
+    of the kinds of hurt share four places in the sprite sheet, so four of
+    them at most are seen at once.
 - The weapon in hand is never cut by a wall: the game gives it a depth
   range of its own, which the DS cannot; so it is drawn a quarter of its
   size about the eye -- the same picture, a quarter as near, in front of

@@ -1,3 +1,4 @@
+#include "HlPickups.hpp"
 #include "HlSound.hpp"
 #include "HlSprite.hpp"
 #include "HlTouchLayout.hpp"
@@ -3653,6 +3654,44 @@ namespace hlds
                 !texture(hudTrainPictures(train), TextureFormat::A3I5, hldata::kA3I5Colours, hldata::kTextureA3I5,
                          hldata::kHudTrainFile))
                 result.warnings.push_back("the train's pictures were not made" +
+                                          (why.empty() ? std::string() : ": " + why));
+        }
+        {
+            // The pictures of what the player takes, for the display's list
+            // of it: where the game's hud.txt and its weapons' scripts say
+            // the 640 ones are.
+            std::vector<std::uint8_t> text;
+            std::string ignored;
+            std::vector<HudPiece> pieces;
+            const fs::path script = findGameFile(options_, "sprites/hud.txt");
+            if (!script.empty() && readFile(script, text, ignored))
+                pieces = parseHudScript(std::string(text.begin(), text.end()));
+            std::vector<HudPiece> weapons(hldata::kWeaponCount);
+            for (int w = 1; w < hldata::kWeaponCount; ++w)
+            {
+                if (hldata::hudPickupWeaponCell(options_.game, w) < 0)
+                    continue;
+                const bool chaingun = options_.game == hldata::kGameHunger && w == hldata::kWeaponHornetgun;
+                const fs::path file = findGameFile(options_, chaingun ? "sprites/weapon_th_chaingun.txt" : kWeaponScripts[w]);
+                if (file.empty() || !readFile(file, text, ignored))
+                    continue;
+                const std::vector<HudPiece> its = parseHudScript(std::string(text.begin(), text.end()));
+                if (const HudPiece *piece = hudPiece(its, "weapon", 640))
+                    weapons[static_cast<std::size_t>(w)] = *piece;
+            }
+            std::map<std::string, SprFile> sheets;
+            const auto sheetOf = [&](const std::string &name) -> const SprFile *
+            {
+                SprFile &sheet = sheets[name];
+                std::string unread;
+                const fs::path at = findGameFile(options_, "sprites/" + name + ".spr");
+                return !at.empty() && sheet.load(at, unread) && !sheet.frames.empty() ? &sheet : nullptr;
+            };
+            int made = 0;
+            const RgbaImage pictures = hudPickupPictures(options_.game, pieces, weapons, sheetOf, made);
+            if (made == 0 || !texture(pictures, TextureFormat::A3I5, hldata::kA3I5Colours, hldata::kTextureA3I5,
+                                      hldata::kHudPickupsFile))
+                result.warnings.push_back("the pictures of what the player takes were not made" +
                                           (why.empty() ? std::string() : ": " + why));
         }
         {
