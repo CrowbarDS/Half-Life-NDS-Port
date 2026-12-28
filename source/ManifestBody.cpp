@@ -61,6 +61,7 @@ Global::DataStatus Global::ReadManifestBody(std::string &startMap, std::vector<h
     if (manifest.startMap.empty() || manifest.find(manifest.startMap) == nullptr || manifest.game != hldata::activeGame)
         return DataStatus::Damaged;
     startMap = manifest.startMap;
+    hldata::activeEdition = manifest.edition;
     if (madeBy != nullptr)
         *madeBy = manifest.converterVersion;
     for (const hldata::ManifestMap &map : manifest.maps)

@@ -156,7 +156,7 @@ namespace hldata
         SaveHeading heading;
         /// For kSaveOther: the numbers its header had (0: not known), to say
         /// why it is not read (saveRefusal). Not in the index: found again.
-        std::uint16_t version = 0, minReader = 0, levelVersion = 0;
+        std::uint16_t version = 0, minReader = 0, levelVersion = 0, edition = 0;
     };
     struct SaveIndex
     {
@@ -193,6 +193,10 @@ namespace hldata
             std::uint32_t count;
             std::uint32_t crc; ///< of the entries
         };
+        /// What an index says its list is of (IndexHead::levelVersion): the
+        /// maps' format and their edition, as both decide which saves read.
+        inline std::uint16_t indexMaps() { return static_cast<std::uint16_t>(kLevelVersion | activeEdition << 14); }
+        static_assert(kLevelVersion < 1 << 14);
         struct IndexEntry
         {
             std::uint16_t slot;
@@ -256,6 +260,7 @@ namespace hldata
             slot.version = header.version;
             slot.minReader = header.minReader;
             slot.levelVersion = header.levelVersion;
+            slot.edition = header.edition;
         }
 
         /// What a file says it is, by its heading (status None: not there,
@@ -482,7 +487,7 @@ namespace hldata
         detail::IndexHead head{};
         std::memcpy(head.magic, detail::kIndexMagic, sizeof(head.magic));
         head.version = kSaveVersion;
-        head.levelVersion = kLevelVersion;
+        head.levelVersion = detail::indexMaps();
         head.nextSerial = index.nextSerial;
         head.count = static_cast<std::uint32_t>(entries.size());
         const std::size_t entryBytes = entries.size() * sizeof(detail::IndexEntry);
@@ -553,7 +558,7 @@ namespace hldata
             std::memcpy(&head, bytes.data(), sizeof(head));
             const std::size_t entryBytes = static_cast<std::size_t>(head.count) * sizeof(detail::IndexEntry);
             good = std::memcmp(head.magic, detail::kIndexMagic, sizeof(head.magic)) == 0 && head.version == kSaveVersion &&
-                   head.levelVersion == kLevelVersion && head.count <= static_cast<std::uint32_t>(kSlotCount) &&
+                   head.levelVersion == detail::indexMaps() && head.count <= static_cast<std::uint32_t>(kSlotCount) &&
                    bytes.size() == sizeof(head) + entryBytes &&
                    head.crc == crc32(bytes.data() + sizeof(head), static_cast<std::uint32_t>(entryBytes));
         }
@@ -1229,6 +1234,9 @@ namespace hldata
     {
         if (slot.status == kSaveNone)
             return "EMPTY";
+        if (slot.status == kSaveOther && slot.version != 0 && slot.edition != activeEdition &&
+            saveVersionOk(slot.version, slot.minReader, slot.levelVersion))
+            return saveEditionRefusal(slot.edition);
         if (slot.status == kSaveOther)
             return slot.version != 0 ? saveRefusal(slot.version, slot.minReader, slot.levelVersion)
                                      : "FROM ANOTHER VERSION";

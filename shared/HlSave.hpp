@@ -294,7 +294,7 @@ namespace hldata
         std::uint32_t crc32;        ///< of the payload
         std::uint32_t headingCrc;   ///< of the heading, which follows this
         std::uint16_t minReader;    ///< the oldest build that can read it (kSaveMinReader)
-        std::uint16_t spare;
+        std::uint16_t edition;      ///< whose maps it is of (HlGame.hpp's kEdition*; 0 in every save before)
     };
     static_assert(sizeof(SaveHeader) == 24);
     inline constexpr std::size_t kSaveHeadBytes = sizeof(SaveHeader) + sizeof(SaveHeading);
@@ -315,6 +315,12 @@ namespace hldata
             std::snprintf(text, sizeof(text), "MAPS L%u, HAVE L%u", static_cast<unsigned>(levelVersion),
                           static_cast<unsigned>(kLevelVersion));
         return text;
+    }
+
+    /// The same, of a save of the other edition's maps than the card has.
+    inline const char *saveEditionRefusal(std::uint16_t edition)
+    {
+        return edition == kEditionPs2 ? "FROM THE PS2 VERSION'S MAPS" : "FROM THE PC VERSION'S MAPS";
     }
 
     // What a file turned out to be.
@@ -374,6 +380,7 @@ namespace hldata
         header.version = kSaveVersion;
         header.levelVersion = kLevelVersion;
         header.minReader = kSaveMinReader;
+        header.edition = activeEdition;
         header.payloadBytes = static_cast<std::uint32_t>(buf.size);
         header.crc32 = crc32(reinterpret_cast<const std::uint8_t *>(buf.data),
                              static_cast<std::uint32_t>(buf.size));
@@ -450,6 +457,7 @@ namespace hldata
         header.version = kSaveVersion;
         header.levelVersion = kLevelVersion;
         header.minReader = kSaveMinReader;
+        header.edition = activeEdition;
         header.payloadBytes =
             static_cast<std::uint32_t>(split.front.size() - kSaveHeadBytes + middleBytes + split.back.size());
         header.headingCrc = crc32(reinterpret_cast<const std::uint8_t *>(&heading), sizeof(heading));
@@ -487,7 +495,7 @@ namespace hldata
         std::memcpy(&header, bytes, sizeof(header));
         if (std::memcmp(header.magic, kSaveMagic, sizeof(header.magic)) != 0)
             return kSaveNone;
-        if (!saveVersionOk(header.version, header.minReader, header.levelVersion))
+        if (!saveVersionOk(header.version, header.minReader, header.levelVersion) || header.edition != activeEdition)
             return kSaveOther;
         if (size < kSaveHeadBytes || header.payloadBytes > kSaveMaxBytes ||
             crc32(bytes + sizeof(header), sizeof(SaveHeading)) != header.headingCrc)

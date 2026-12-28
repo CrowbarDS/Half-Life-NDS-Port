@@ -85,6 +85,20 @@ int main()
                   sevenBack.title == "Blue Shift" && sevenBack.maps.size() == 2 &&
                   sevenBack.maps[0].dsSpareKb == 0xFFFF && sevenBack.maps[1].dsSpareKb == 0xFFFF,
               "a format 7 manifest still reads, its maps' room not known");
+        // Whose maps they are: what format 9 adds, and all it is written for.
+        Manifest eight = shift;
+        eight.format = kManifestPcVersion;
+        const auto eightBytes = writeManifest(eight);
+        Manifest eightBack;
+        check(readManifest(eightBytes.data(), eightBytes.size(), eightBack) == ManifestError::Ok &&
+                  eightBack.title == "Blue Shift" && eightBack.edition == kEditionPc,
+              "a format 8 manifest still reads, its maps the PC's");
+        Manifest disc = shift;
+        disc.edition = kEditionPs2;
+        const auto discBytes = writeManifest(disc);
+        check(readManifest(discBytes.data(), discBytes.size(), eightBack) == ManifestError::Ok &&
+                  eightBack.title == "Blue Shift" && eightBack.edition == kEditionPs2,
+              "the PlayStation 2 version's says so");
         Manifest unknown = manifest;
         unknown.game = kGameCount;
         const auto unknownBytes = writeManifest(unknown);

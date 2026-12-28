@@ -174,6 +174,17 @@ namespace hldata
     inline GameId activeGame = kGameHalfLife;
 #endif
 
+    /// Whose maps the card has of the game: the PC's, or those of its
+    /// PlayStation 2 version, which are not the same maps. The manifest says
+    /// so, and a save is of one or of the other. (A console sent the game
+    /// saves nothing to a card, and is not told.)
+    inline constexpr std::uint8_t kEditionPc = 0, kEditionPs2 = 1;
+#ifdef HLDS_CHILD
+    inline constexpr std::uint8_t activeEdition = kEditionPc;
+#else
+    inline std::uint8_t activeEdition = kEditionPc;
+#endif
+
 #if HLDS_WITH(DECAY)
     /// The two players are alien slaves (Decay's last mission, dy_alien):
     /// their own hands and nothing else, no suit, yellow blood. The map says

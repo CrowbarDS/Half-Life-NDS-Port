@@ -793,6 +793,31 @@ int main()
         check(saveRefusal(kSaveVersion, kSaveMinReader, kLevelVersion + 1) ==
                   "MAPS L" + std::to_string(kLevelVersion + 1) + ", HAVE L" + std::to_string(kLevelVersion),
               "and one of maps too new");
+        // The same card with the PlayStation 2 version's maps: what was saved
+        // on the PC's is listed, says so, and is not loaded -- the list from
+        // before is not believed -- and the other way round.
+        {
+            MemoryCard maps = card;
+            SaveIndex before, pc, back2, ps2;
+            saveIndexLoad(maps, before);
+            check(before.slots[kSlotQuick].status == kSaveGood, "a save of the card's maps is good");
+            activeEdition = kEditionPs2;
+            saveIndexLoad(maps, pc);
+            SaveData none;
+            check(pc.slots[kSlotQuick].status == kSaveOther &&
+                      saveLine(pc.slots[kSlotQuick]) == "FROM THE PC VERSION'S MAPS" && !saveSlotRead(maps, kSlotQuick, none),
+                  "one of the PC's maps is refused on the PlayStation 2 version's");
+            SaveData made;
+            made.map = "c1a0";
+            check(saveSlotWrite(maps, pc, kSlotManual + 5, made, SaveHeading()) &&
+                      saveSlotRead(maps, kSlotManual + 5, none),
+                  "one of theirs is written and read");
+            activeEdition = kEditionPc;
+            saveIndexLoad(maps, back2);
+            check(back2.slots[kSlotQuick].status == kSaveGood && back2.slots[kSlotManual + 5].status == kSaveOther &&
+                      saveLine(back2.slots[kSlotManual + 5]) == "FROM THE PS2 VERSION'S MAPS",
+                  "and refused on the PC's, whose own are good again");
+        }
         check(listed.slots[kSlotManual + 1].status == kSaveBad && listed.slots[kSlotManual + 3].status == kSaveNone,
               "a damaged one as damaged; what is no save at all as nothing");
         SaveData back;

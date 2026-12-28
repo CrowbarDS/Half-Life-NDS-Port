@@ -31,7 +31,10 @@
 namespace hldata
 {
     inline constexpr char kManifestMagic[4] = {'H', 'L', 'M', 'F'};
-    inline constexpr std::uint16_t kManifestVersion = 8;
+    inline constexpr std::uint16_t kManifestVersion = 9;
+    /// What is written of a PC game's maps: nothing of 9 is of use to them
+    /// (Manifest::edition), and a program from before still reads theirs.
+    inline constexpr std::uint16_t kManifestPcVersion = 8;
     /// The oldest still read: 6, before the game was named (Half-Life's).
     inline constexpr std::uint16_t kManifestMinVersion = 6;
     inline constexpr bool manifestVersionOk(std::uint16_t version)
@@ -118,6 +121,8 @@ namespace hldata
         /// game folder gives it (liblist.gam's `game`; empty: the table's).
         std::uint8_t game = kGameHalfLife;
         std::string title;
+        /// Whose maps they are (HlGame.hpp's kEdition*; format 9 on).
+        std::uint8_t edition = kEditionPc;
         /// The format it was written in: read before the payload, which it
         /// decides (version 6 ends before `game`). Not itself written.
         std::uint16_t format = kManifestVersion;
@@ -134,6 +139,8 @@ namespace hldata
                 ar &game;
             if (format >= 8)
                 ar &dsSpareKb;
+            if (format >= 9)
+                ar &edition;
 #ifndef __NDS__
             // (The game's name, for the converter and its window: the console
             // has no use for it, and reads no further.)
@@ -231,7 +238,7 @@ namespace hldata
         yas::binary_iarchive<yas::mem_istream, kYasFlags> ia(is);
         out.format = header.version;
         ia &out;
-        if (out.game >= kGameCount)
+        if (out.game >= kGameCount || out.edition > kEditionPs2)
             return ManifestError::OtherVersion;
         out.spreadDsSpare();
         out.format = kManifestVersion; // as it would be written again
