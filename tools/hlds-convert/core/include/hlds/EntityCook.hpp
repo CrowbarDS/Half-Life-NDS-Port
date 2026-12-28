@@ -127,6 +127,7 @@ namespace hlds
         std::string name; ///< lower-case, no directory or extension: "scientist"
         std::string file; ///< as the game names it: "models/scientist.mdl"
         std::vector<std::string> clips; ///< sequence labels, lower-case
+        std::vector<std::string> dsiClips; ///< ... and a DSi's besides
         /// What a player holds (HlWeaponBundle.hpp): baked to one piece,
         /// relative to the hand.
         bool held = false;

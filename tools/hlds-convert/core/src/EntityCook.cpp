@@ -1477,6 +1477,7 @@ namespace hlds
                 ds.push_back(nameOf(*heaviest));
         }
         dsi = ds;
+        dsi.insert(dsi.end(), need.dsiClips.begin(), need.dsiClips.end());
         for (const MdlSequence &seq : mdl.sequences)
         {
             if (need.activities && seq.activity != 0 && !held(dsi, nameOf(seq)))
@@ -2395,8 +2396,21 @@ namespace hlds
         other.file = "models/player/" + suit + "/" + suit + ".mdl";
         other.clips = {"look_idle", "run",        "walk",          "crouch_idle",  "crawl",   "jump",
                        "die_simple", "die_backwards", "die_forwards", "headshot", "gutshot"};
-    for (const char *aim : hldata::kAimClips)
-        other.clips.push_back(aim);
+        // (How they hold what they hold, and shoot it: HlWeaponBundle.hpp. A
+        // DS has a pose for each way of holding, and the crowbar's swing;
+        // its shots are seen by the arms thrown up a little.)
+        for (int hold = 0; hold < hldata::kHoldCount; ++hold)
+        {
+            const std::string name = hldata::kHoldNames[hold];
+            for (const char *how : {"ref_aim_", "ref_shoot_", "crouch_aim_", "crouch_shoot_"})
+            {
+                const std::string clip = how + name;
+                const bool ds = hldata::holdOnDs(clip.c_str());
+                (ds ? other.clips : other.dsiClips).push_back(clip);
+            }
+        }
+        for (const char *water : {"long_jump", "swim", "treadwater"})
+            other.dsiClips.push_back(water);
         needs.push_back(other);
         // ... and the box a player who dies leaves what they held in
         // (PackDeadPlayerItems' weaponbox: the game's own model).

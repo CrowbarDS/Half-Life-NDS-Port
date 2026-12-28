@@ -1189,6 +1189,7 @@ namespace hldata
             // dies of (HlNetGame.hpp reads it and tells them). A bullet in
             // the head is three, as the game has it for players.
             actor.health = static_cast<std::int16_t>(actor.health - (bullet && group == kHitHead ? damage * 3 : damage));
+            actor.aimPitch = bullet ? group : 0; // (and where: told with it)
             return;
         }
 #if HLDS_WITH(DECAY)

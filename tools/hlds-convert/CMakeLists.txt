@@ -323,6 +323,7 @@ if(HLDS_BUILD_TESTS)
             test_pak
             test_ps2
             test_ps2rules
+            test_netbody
             test_workplan
             test_aimmarks)
         add_executable(${test_name} tests/${test_name}.cpp)

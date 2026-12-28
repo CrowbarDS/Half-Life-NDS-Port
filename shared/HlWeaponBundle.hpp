@@ -128,11 +128,20 @@ namespace hldata
         nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
 #endif
     };
-    /// How they stand holding it, by kWeapon*: the upper body of one of these
-    /// clips (each cooked one frame, its two ends for how far up they look).
-    inline constexpr const char *kAimClips[] = {"ref_aim_crowbar", "ref_aim_onehanded", "ref_aim_shotgun",
-                                                "ref_aim_mp5",     "ref_aim_rpg",       "ref_aim_gauss"};
-    inline constexpr std::uint8_t kAimOf[kWeaponRows] = {1, 0, 1, 2, 1, 3, 1, 4, 1, 1, 1, 4, 5, 5, 1,
+    /// How they hold it: the game's names for it, the end of its clips' --
+    /// ref_aim_<name> standing and crouch_aim_<name> crouched, and
+    /// ref_shoot_<name>, crouch_shoot_<name> the shot fired from each. Of
+    /// those clips only the upper body is used, over legs that walk on
+    /// (overlayAimPose), so only that is cooked of them; an aim as one frame,
+    /// its two ends for how far up they look.
+    inline constexpr const char *kHoldNames[] = {"crowbar", "onehanded", "shotgun", "mp5",    "rpg",  "gauss",
+                                                 "python",  "trip",      "egon",    "squeak", "hive", "bow"};
+    inline constexpr int kHoldCount = sizeof(kHoldNames) / sizeof(kHoldNames[0]);
+    /// ... of which a DS has only the first few, standing, and the crowbar's
+    /// swing (holdOnDs): kAimOf is the nearest of those to each weapon,
+    /// kHoldOf the weapon's own.
+    inline constexpr int kHoldsOnDs = 6;
+    inline constexpr std::uint8_t kAimOf[kWeaponRows] = {1, 0, 1, 2, 0, 3, 1, 4, 1, 1, 1, 4, 5, 5, 1,
 #if HLDS_WITH(OPFOR)
                                                          0, 0, 1, 1, 3, 5, 3, 4, 3, 1,
 #elif HLDS_WITH(HUNGER)
@@ -144,6 +153,94 @@ namespace hldata
                                                          0, 0, 0, 0, 0, 0, 0,
 #endif
     };
+    inline constexpr std::uint8_t kHoldOf[kWeaponRows] = {1, 0, 1, 2, 0, 3, 6, 11, 7, 7, 9, 4, 5, 8, 10,
+#if HLDS_WITH(OPFOR)
+                                                          0, 0, 1, 1, 3, 8, 11, 4, 3, 9,
+#elif HLDS_WITH(HUNGER)
+                                                          0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+#elif HLDS_WITH(DECAY)
+                                                          0, 0, 0, 0, 0, 8,
+#endif
+#if HLDS_WITH(HUNGER)
+                                                          0, 0, 0, 0, 0, 0, 0,
+#endif
+    };
+    inline constexpr int kHoldShoots = 1;  ///< which of a way of holding's four clips:
+    inline constexpr int kHoldCrouches = 2; ///< these two, or'd
+    namespace detail
+    {
+        constexpr std::uint32_t holdHash(const char *how, const char *name)
+        {
+            char text[32] = {};
+            int n = 0;
+            for (; *how != 0; ++how)
+                text[n++] = *how;
+            for (; *name != 0; ++name)
+                text[n++] = *name;
+            return nameHash(text);
+        }
+        struct HoldHashes
+        {
+#ifdef HLDS_CHILD
+            static constexpr int kHolds = kHoldsOnDs, kHows = 2;
+#else
+            static constexpr int kHolds = kHoldCount, kHows = 4;
+#endif
+            std::uint32_t of[kHolds][kHows] = {};
+            constexpr HoldHashes()
+            {
+                for (int hold = 0; hold < kHolds; ++hold)
+                {
+                    of[hold][0] = holdHash("ref_aim_", kHoldNames[hold]);
+                    of[hold][kHoldShoots] = holdHash("ref_shoot_", kHoldNames[hold]);
+                    if (kHows == 4)
+                    {
+                        of[hold][kHoldCrouches] = holdHash("crouch_aim_", kHoldNames[hold]);
+                        of[hold][kHoldShoots | kHoldCrouches] = holdHash("crouch_shoot_", kHoldNames[hold]);
+                    }
+                }
+            }
+        };
+        inline constexpr HoldHashes kHoldHashes;
+    } // namespace detail
+
+    /// Whether a DS's model has the clip too.
+    inline bool holdOnDs(const char *clip)
+    {
+        const std::uint32_t name = nameHash(clip);
+        for (int hold = 0; hold < kHoldsOnDs; ++hold)
+        {
+            if (detail::kHoldHashes.of[hold][0] == name)
+                return true;
+        }
+        return detail::kHoldHashes.of[0][kHoldShoots] == name;
+    }
+
+    /// The clip of `model` for holding `weapon`, `how` (kHold*): its own; or
+    /// standing for crouched; or that of the nearest way of holding every
+    /// model has. -1: it has none (a shot: the aim is all there is).
+    inline int holdClip(const ModelView &model, int weapon, int how)
+    {
+#ifdef HLDS_CHILD
+        // (A console sent the game has a DS's model whatever it is: standing,
+        // and the crowbar's swing.)
+        const int hold = kAimOf[weapon];
+        return model.findClip(detail::kHoldHashes.of[hold][how & kHoldShoots]);
+#else
+        for (const std::uint8_t hold : {kHoldOf[weapon], kAimOf[weapon]})
+        {
+            for (int crouch = how & kHoldCrouches;; crouch = 0)
+            {
+                const int clip = model.findClip(detail::kHoldHashes.of[hold][crouch | (how & kHoldShoots)]);
+                if (clip >= 0)
+                    return clip;
+                if (crouch == 0)
+                    break;
+            }
+        }
+        return -1;
+#endif
+    }
 
     /// The weapon whose held model this is; -1: not one.
     inline int heldWeaponOf(const char *model)

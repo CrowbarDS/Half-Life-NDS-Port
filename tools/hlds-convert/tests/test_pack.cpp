@@ -592,7 +592,12 @@ namespace
         check(heldWeaponOf("p_rpg") == kWeaponRpg && heldWeaponOf("p_egon") == kWeaponEgon && heldWeaponOf("v_rpg") == -1,
               "what is held knows whose it is");
         for (const std::uint8_t aim : kAimOf)
-            check(aim < sizeof(kAimClips) / sizeof(kAimClips[0]), "every weapon has a pose to hold it in");
+            check(aim < kHoldsOnDs, "every weapon has a pose to hold it in, on a DS too");
+        for (const std::uint8_t hold : kHoldOf)
+            check(hold < kHoldCount, "... and its own");
+        check(holdOnDs("ref_aim_mp5") && holdOnDs("ref_shoot_crowbar") && !holdOnDs("crouch_aim_mp5") &&
+                  !holdOnDs("ref_aim_bow") && !holdOnDs("ref_shoot_mp5"),
+              "a DS has the ways of standing with a gun, and the crowbar's swing");
         for (const WeaponBundle &bundle : kWeaponBundles)
         {
             int count = 0;

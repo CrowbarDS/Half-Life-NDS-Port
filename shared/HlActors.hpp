@@ -927,6 +927,17 @@ namespace hldata
             controls[0] = static_cast<std::int16_t>(actor.aimYaw);
             return controls[0] != 0;
         }
+#if HLDS_WITH(NET)
+        // Another player's spine, turned back from the way their legs go to
+        // the way they look: a quarter at each of its four joints
+        // (HlNetBody.hpp).
+        if (actor.kind == static_cast<std::uint8_t>(ActorKind::Player))
+        {
+            for (int i = 0; i < 4; ++i)
+                controls[i] = actor.aimYaw / 4;
+            return controls[0] != 0;
+        }
+#endif
         if (isTurret(actor.kind))
         {
             const bool ceiling = (actor.flags & kActorCeiling) != 0;

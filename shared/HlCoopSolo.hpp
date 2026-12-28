@@ -441,7 +441,10 @@ namespace hldata
                     event.pos[k] = her.origin[k];
             }
             if (did & kWeaponFired)
+            {
                 coopShotHeard(match, w, held, (did & kWeaponSecondary) != 0);
+                netBodyShot(match.body[1], held);
+            }
         }
 
         /// How she is seen: what a second console would say of her.
@@ -550,7 +553,10 @@ namespace hldata
         if (her.health <= 0)
         {
             if (solo.deadMs == 0)
+            {
+                match.body[1].death = netDeathOf(her, coop.yaw, 0);
                 coopDied(match, w, player, 1);
+            }
             solo.deadMs += ms;
             // (Where the mission is not lost with her, she comes back.)
             if (solo.deadMs >= kNetRespawnMs && coopLostBy(w, 1) < 0 && !match.over)

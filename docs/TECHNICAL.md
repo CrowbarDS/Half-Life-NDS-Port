@@ -2013,6 +2013,26 @@ Milestone 11, "levels of detail".
 
     Measured on a DSi, one guest, its copy of a demo: 102 KB/s before the
     three, 135 with them.
+  - **How the others move** (`shared/HlNetBody.hpp`). A console says where
+    its player looks, how fast they go and which way, whether they crouch and
+    are on the ground; each of the others works out the body from that.
+    - The legs face the way they go (backwards when that is mostly behind
+      them), and step as far as they go: the clip's `travel` says how far a
+      round of it takes them. The spine's four joints, 30 degrees each, turn
+      the rest back to where they look. On the spot the feet follow a turn a
+      little late.
+    - Over the legs, from the spine up, is how they hold their weapon
+      (`holdClip`, `overlayAimPose`): one frame, blended by how far up they
+      look; or, for as long as it lasts, the shot (`NetEventType::Shot`). A
+      jump, a swim and a fall are the whole body's.
+    - A player falls by where the blow landed (the head and the stomach have
+      their own) and where it came from: `Hit` carries the hit group, `Died`
+      the fall.
+    - A DSi's `chr/*.dsi.hmd` has all twelve ways of holding, standing and
+      crouched, with their shots, and the long jump and the swim. A DS, and a
+      console sent the game, has six ways, standing, and the crowbar's swing:
+      its other weapons lift the arms a moment as they fire. Of the overlay
+      clips only the bones above the spine are kept.
   - **Online** (MULTIPLAYER, ONLINE), **the relay** stands in for the radio
     (`tools/relay`, `shared/HlRelay.hpp`, `dll/online/NetRelay.arm.cpp`).
     A host opens a room on it, a console looking is given the list of rooms

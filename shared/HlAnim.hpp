@@ -353,16 +353,18 @@ namespace hldata
 #ifndef HL_DSL
     HL_HOT void poseModel(const ModelView &model, int clip, std::uint32_t frame, BoneMatrix *out,
                           const std::int32_t *controls, int blend);
-    /// `bones` from the spine up as they are in clip `aim`'s first frame (its
-    /// blend `blend`): the upper body of someone holding something, the rest
-    /// going on walking under it. `held`: room for a pose, to work in.
-    inline void overlayAimPose(const ModelView &model, BoneMatrix *bones, int aim, int blend, BoneMatrix *held)
+    /// `bones` from the spine up as they are in clip `aim` at `frame` (its
+    /// blend `blend`, its bone controllers `controls`): the upper body of
+    /// someone holding something, the rest going on walking under it.
+    /// `held`: room for a pose, to work in.
+    inline void overlayAimPose(const ModelView &model, BoneMatrix *bones, int aim, int blend, BoneMatrix *held,
+                               std::uint32_t frame = 0, const std::int32_t *controls = nullptr)
     {
         const int spine = model.header->spineBone, count = model.header->boneCount;
         const int under = spine >= 0 ? model.parents[spine] : -1;
         if (under < 0)
             return;
-        poseModel(model, aim, 0, held, nullptr, blend);
+        poseModel(model, aim, frame, held, controls, blend);
         // What takes the aim's "under the spine" to this pose's.
         const BoneMatrix &to = bones[under];
         const BoneMatrix &from = held[under];

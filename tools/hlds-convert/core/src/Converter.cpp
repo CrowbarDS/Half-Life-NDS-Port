@@ -3895,14 +3895,16 @@ namespace hlds
             RgbaImage background;
             const auto find = [&](const std::string &relative) { return findGameFile(options_, relative); };
             // Who else a player may be seen as (HlCharacters.hpp).
-            std::vector<std::string> clips;
+            std::vector<std::string> clips, clipsDsi;
             {
                 std::vector<ModelNeed> one;
                 std::vector<Entity> dm(1);
                 dm[0].pairs.emplace_back("classname", "info_player_deathmatch");
                 addMultiplayerNeeds(dm, one);
                 if (!one.empty())
-                    clips = one[0].clips;
+                    clips = clipsDsi = one[0].clips;
+                if (!one.empty())
+                    clipsDsi.insert(clipsDsi.end(), one[0].dsiClips.begin(), one[0].dsiClips.end());
             }
             // ... each for a console with the game, and for one sent it (a
             // smaller skin); and the suit for a console sent the game to show
@@ -3958,7 +3960,7 @@ namespace hlds
                 const std::string file = "models/player/" + name + "/" + name + ".mdl";
                 cookPerson(file, clips, 128 * 128, stageDir() / "chr" / (name + ".hmd"), stageDir() / "chr" / (name + ".htx"));
                 cookPerson(file, clips, 64 * 64, stageDir() / "chr" / ("g_" + name + ".hmd"), stageDir() / "chr" / ("g_" + name + ".htx"));
-                cookPerson(file, clips, hldata::kFinePlayerSkinTexels, stageDir() / "chr" / (name + ".dsi.hmd"),
+                cookPerson(file, clipsDsi, hldata::kFinePlayerSkinTexels, stageDir() / "chr" / (name + ".dsi.hmd"),
                            stageDir() / "chr" / (name + ".dsi.htx"), true);
             }
             const std::string suit = hldata::characterFile(0);

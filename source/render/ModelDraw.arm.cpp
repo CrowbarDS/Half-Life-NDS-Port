@@ -340,15 +340,18 @@ namespace hlrt
 #endif
             int blend = 0;                     ///< where between a blending clip's poses
             int aim = -1;                      ///< (a player) the pose of holding what they hold; and how far up
+            std::uint32_t aimFrame = 0;        ///< ... and where in it
             std::uint32_t used = 0;
             BoneMatrix bones[kModelMaxBones];
         };
         Posed posedSlots[ModelDraw::kMaxDrawn + 1];
         std::uint32_t posedClock = 0;
 
-        /// How a player stands holding their gun: which clip, and its blend
-        /// by how far up they look (in `aim`: clip * 256 + blend). -1: not one.
-        [[gnu::noinline]] int playerAim(const ActorState &actor, const ModelView &model, int id)
+        /// How a player holds what they hold, or shoots it: which clip, and
+        /// its blend by how far up they look (clip * 256 + blend), and in
+        /// `frame` where in it. -1: not one, or their whole body does
+        /// something else.
+        HL_COLD_CODE [[gnu::noinline]] int playerAim(const ActorState &actor, const ModelView &model, int id, std::uint32_t &frame)
         {
             // (Another player is a match's: none in a program without them.)
             if (!HLDS_WITH(NET))
@@ -361,25 +364,44 @@ namespace hlrt
             const NetPlayer &player = netPlayer(match, p);
             if ((player.flags & kNetAlive) == 0 || player.weapon >= kWeaponRows)
                 return -1;
-            const int clip = model.findClip(nameHash(kAimClips[kAimOf[player.weapon]]));
+            const int how = (player.flags & kNetCrouched) != 0 ? kHoldCrouches : 0;
+            const std::uint32_t since = match.body[p].shotMs;
+            int clip = -1, lift = 0;
+            // (No shot lasts so long: not looked for.)
+            if (since < 2000)
+            {
+                clip = holdClip(model, player.weapon, how | kHoldShoots);
+                if (clip >= 0)
+                {
+                    const ModelClip &shot = model.clips[clip];
+                    frame = (since * shot.fps / 1000u + kPoseStep / 2) & ~(kPoseStep - 1);
+                    if (frame > static_cast<std::uint32_t>(shot.frameCount - 1) << 8)
+                        clip = -1;
+                }
+                // (A DS's model without it: the arms thrown up a little, for
+                // a moment.)
+                else if (since < 160)
+                {
+                    lift = static_cast<int>(160 - since) * 5 / 16;
+                }
+            }
             if (clip < 0)
-                return -1;
-            int blend = 128 - player.pitch * 3;
-            // (Having just fired: the arms thrown up a little, for a moment.)
-            static std::uint32_t firedAt[kNetPlayers];
-            if ((player.flags & kNetFiring) != 0)
-                firedAt[p] = Global::vblanks();
-            const std::uint32_t since = Global::vblanks() - firedAt[p];
-            if (since < 10)
-                blend -= static_cast<int>(10 - since) * 5;
-            blend = blend < 0 ? 0 : (blend > 255 ? 255 : blend);
-            return clip * 256 + blend;
+            {
+                frame = 0;
+                if (!netHolds(match.pose[p]))
+                    return -1;
+                clip = holdClip(model, player.weapon, how);
+                if (clip < 0)
+                    return -1;
+            }
+            const int blend = clipBlend(model.clips[clip], player.pitch * 256) + lift;
+            return clip * 256 + (blend > 255 ? 255 : blend);
         }
 
-        void overlayAim(const ModelView &model, BoneMatrix *bones, int aim)
+        void overlayAim(const ModelView &model, BoneMatrix *bones, int aim, std::uint32_t frame, const std::int32_t *controls)
         {
             static BoneMatrix held[kModelMaxBones];
-            overlayAimPose(model, bones, aim / 256, aim & 255, held);
+            overlayAimPose(model, bones, aim / 256, aim & 255, held, frame, controls);
         }
     } // namespace
 
@@ -420,14 +442,15 @@ namespace hlrt
             controls[kControlMouth] = (open > 64 ? 64 : open) & ~3;
             controlled = controlled || controls[kControlMouth] != 0;
         }
-        const int aim = playerAim(actor, model, id);
+        std::uint32_t aimFrame = 0;
+        const int aim = playerAim(actor, model, id, aimFrame);
         Posed *oldest = &posedSlots[0];
         for (Posed &slot : posedSlots)
         {
             if (slot.id == id && slot.model == modelIndex && slot.clip == actor.clip &&
                 slot.frame == frame && slot.controls[0] == controls[0] &&
                 slot.controls[1] == controls[1] && slot.controls[2] == controls[kControlMouth] &&
-                slot.blend == actor.blend.value && slot.aim == aim
+                slot.blend == actor.blend.value && slot.aim == aim && slot.aimFrame == aimFrame
 #if HLDS_WITH(UNITS)
                 && slot.arm == controls[3]
 #endif
@@ -453,13 +476,14 @@ namespace hlrt
 #endif
         slot.blend = actor.blend.value;
         slot.aim = aim;
+        slot.aimFrame = aimFrame;
         slot.used = ++posedClock;
         const int bones = model.header->boneCount;
         if (actor.clip >= 0)
         {
             poseModel(model, actor.clip, frame, slot.bones, controlled ? controls : nullptr, actor.blend.value);
             if (aim >= 0)
-                overlayAim(model, slot.bones, aim);
+                overlayAim(model, slot.bones, aim, aimFrame, controlled ? controls : nullptr);
         }
         else
         {

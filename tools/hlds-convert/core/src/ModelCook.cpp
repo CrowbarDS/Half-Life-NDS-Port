@@ -1871,6 +1871,9 @@ namespace hlds
         }
         std::vector<std::vector<double>> clipFirstZ;
         std::vector<int> clipSequence; ///< each clip's sequence, whose frames it plays
+        int spine = -1; ///< what the upper body starts at (a player's)
+        for (std::size_t b = 0; b < mdl.bones.size() && spine < 0; ++b)
+            spine = lower(mdl.bones[b].name) == "bip01 spine" ? static_cast<int>(b) : -1;
         for (std::size_t w = 0; w < wanted.size(); ++w)
         {
             const int index = wanted[w];
@@ -1886,8 +1889,16 @@ namespace hlds
             for (int b = 0; b < boneCount; ++b)
                 clipFirstZ.back().push_back(poses[b].rot[2]);
             // (A pose to hold a gun in: its one frame is enough, and what it
-            // saves of its thirty-odd is what makes it affordable.)
-            const int frameCount = label.rfind("ref_aim_", 0) == 0 ? 1 : seq.frameCount;
+            // saves of its thirty-odd is what makes it affordable. Of it, and
+            // of a shot fired from it, only what is above the hips is ever
+            // seen -- overlayAimPose -- so the rest is kept unturned, and
+            // what is the same for two of its bones is there once.)
+            const bool aims = label.rfind("ref_aim_", 0) == 0 || label.rfind("crouch_aim_", 0) == 0;
+            const bool upperOnly = aims || label.rfind("ref_shoot_", 0) == 0 || label.rfind("crouch_shoot_", 0) == 0;
+            const int frameCount = aims ? 1 : seq.frameCount;
+            std::vector<bool> moves(static_cast<std::size_t>(boneCount), !upperOnly || spine < 0);
+            for (int b = 0; b < boneCount && upperOnly; ++b)
+                moves[b] = moves[b] || b == spine || (mdl.bones[b].parent >= 0 && moves[mdl.bones[b].parent]);
 
             ModelClip clip{};
             clip.name = nameHash(wantedAs[w].empty() ? label.c_str() : wantedAs[w].c_str());
@@ -1972,6 +1983,19 @@ namespace hlds
             }
             clip.eventCount = static_cast<std::uint16_t>(out.events.size() - clip.firstEvent);
 
+            const std::size_t clipKeys = out.keys.size();
+            // The one key just added, or the same one the clip has already.
+            auto sharedKey = [&](std::uint32_t &first)
+            {
+                const ModelKey key = out.keys.back();
+                const auto from = out.keys.begin() + static_cast<std::ptrdiff_t>(clipKeys);
+                const auto same = std::find_if(from, out.keys.end() - 1, [&](const ModelKey &k)
+                                               { return std::memcmp(&k, &key, sizeof(key)) == 0; });
+                if (!upperOnly || same == out.keys.end() - 1)
+                    return;
+                first = static_cast<std::uint32_t>(same - out.keys.begin());
+                out.keys.pop_back();
+            };
             // Each bone's track of the clip: of its pose, or (an aim that
             // blends by its pitch) of the pose at each end of the aim, the
             // second's tracks after the first's.
@@ -1983,9 +2007,10 @@ namespace hlds
                     for (int f = 0; f < frameCount; ++f)
                     {
                         const MdlPose &pose = blendPoses[static_cast<std::size_t>(f) * boneCount + b];
-                        mdlAngleQuaternion(pose.rot, frames[f].quat);
+                        static constexpr float kUnturned[3] = {0, 0, 0};
+                        mdlAngleQuaternion(moves[b] ? pose.rot : kUnturned, frames[f].quat);
                         for (int a = 0; a < 3; ++a)
-                            frames[f].pos[a] = pose.pos[a];
+                            frames[f].pos[a] = moves[b] ? pose.pos[a] : 0;
                         // The sequence's own travel is the entity's to make: the
                         // bone that carries it stays put on those axes.
                         if (b == seq.motionBone)
@@ -2077,6 +2102,8 @@ namespace hlds
                         out.keys.push_back(rotKey(frames[last]));
                     }
                     track.rotCount = static_cast<std::uint16_t>(out.keys.size() - track.firstRot);
+                    if (rotStep == 0)
+                        sharedKey(track.firstRot);
                     const int posStep = chooseStep(false);
                     track.firstPos = static_cast<std::uint32_t>(out.keys.size());
                     track.posStep = static_cast<std::uint8_t>(std::max(1, posStep));
@@ -2093,6 +2120,8 @@ namespace hlds
                         out.keys.push_back(posKey(frames[last], coarse));
                     }
                     track.posCount = static_cast<std::uint16_t>(out.keys.size() - track.firstPos);
+                    if (posStep == 0)
+                        sharedKey(track.firstPos);
                     out.tracks.push_back(track);
                 }
             };

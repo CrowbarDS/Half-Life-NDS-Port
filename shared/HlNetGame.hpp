@@ -31,6 +31,7 @@
 #include "HlCharacters.hpp"
 #include "HlMonsters.hpp"
 #include "HlNet.hpp"
+#include "HlNetBody.hpp"
 #include "HlNetVote.hpp"
 #include "HlRenew.hpp"
 
@@ -414,6 +415,7 @@ namespace hldata
         int model = -1;      ///< the players' model, in the map's ModelRefs
         NetGlide glide[kNetPlayers];
         std::uint8_t pose[kNetPlayers] = {}; ///< which clip each is in (kPose*)
+        NetBody body[kNetPlayers];           ///< ... and the rest of how they move
         /// How long each has fired their egon, as seen here (-1: not).
         std::int32_t egonMs[kNetPlayers] = {-1, -1, -1, -1, -1, -1, -1, -1};
 
@@ -424,6 +426,7 @@ namespace hldata
         std::int32_t deadMs = 0;
         int blamed = kNetPlayers;  ///< who last hit them
         std::int32_t blameMs = 0;  ///< ... and for how much longer that counts
+        std::uint8_t fellBy = 0;   ///< which part of them the hit that killed them met (its hit group; 0: none did)
 #if HLDS_WITH(OPFOR)
         /// How long this console's player's glow shell shows yet, ms (a
         /// shock bolt's: the Hits say so), told the others by kNetShocked.
@@ -510,14 +513,6 @@ namespace hldata
     inline int coopFrameWrite(NetMatch &match, std::uint8_t *bytes, int size, int room);
     inline void coopFrameRead(NetMatch &match, const std::uint8_t *bytes, int size, int who);
 #endif
-
-    inline constexpr std::uint8_t kPoseIdle = 1;
-    inline constexpr std::uint8_t kPoseWalk = 2;
-    inline constexpr std::uint8_t kPoseRun = 3;
-    inline constexpr std::uint8_t kPoseCrouch = 4;
-    inline constexpr std::uint8_t kPoseCrawl = 5;
-    inline constexpr std::uint8_t kPoseJump = 6;
-    inline constexpr std::uint8_t kPoseDead = 7;
 
 #if HLDS_WITH(OPFOR)
     /// Where a Capture the Flag flag is (NetMatch::NetFlag::state) ...
@@ -1956,6 +1951,8 @@ namespace hldata
                 }
                 break;
             case NetEventType::Shot:
+                if (from != match.me && from < kNetPlayers)
+                    netBodyShot(match.body[from], event.a);
 #if HLDS_WITH(DECAY)
                 if (host && match.isCoop() && match.playing)
                     coopShotHeard(match, w, event.a, event.v[2] != 0);
@@ -2012,6 +2009,7 @@ namespace hldata
                     playerHurt(player, event.v[0], from < kNetPlayers ? match.glide[from].pos : nullptr);
                     match.blamed = from;
                     match.blameMs = kNetBlameMs;
+                    match.fellBy = player.health <= 0 ? static_cast<std::uint8_t>(event.v[3]) : std::uint8_t(0);
 #if HLDS_WITH(OPFOR)
                     if (event.v[2] > match.shellMs)
                         match.shellMs = event.v[2];
@@ -2080,6 +2078,8 @@ namespace hldata
                 }
                 break;
             case NetEventType::Died:
+                if (from < kNetPlayers && event.v[0] > 0 && event.v[0] <= kDeathCount)
+                    match.body[from].death = static_cast<std::uint8_t>(event.v[0]);
                 if (from != match.me && !match.over)
                 {
                     netNotice(match, NetEventType::Died, from, event.a);
@@ -4100,6 +4100,8 @@ namespace hldata
                     continue;
                 int hurt = kNetActorHealth - actor.health;
                 actor.health = kNetActorHealth;
+                const int group = actor.aimPitch; // (monsterHurt's)
+                actor.aimPitch = 0;
 #if HLDS_WITH(OPFOR)
                 // (The accelerator: harder, 1.6 times, to the nearest.)
                 if (hurt > 0 && powerupCarried(player) == kPowerupAccelerator)
@@ -4126,9 +4128,9 @@ namespace hldata
                 if (hurt > 0 && player.health > 0 && !match.over && !netTeammates(match, match.me, p))
                     netSay(match, netEvent(NetEventType::Hit, p, hurt > 30000 ? 30000 : hurt, netPlayer(match, p).spawns,
 #if HLDS_WITH(OPFOR)
-                                           actor.shellMs.value > 30000 ? 30000 : actor.shellMs.value));
+                                           actor.shellMs.value > 30000 ? 30000 : actor.shellMs.value, group));
 #else
-                                           0));
+                                           0, group));
 #endif
             }
             // What they struck of the map's.
@@ -4202,7 +4204,8 @@ namespace hldata
                         player.arsenal->haveOf = static_cast<std::uint16_t>(player.arsenal->haveOf & ~kArsenalOfPowerup);
 #endif
                     const int killer = match.blameMs > 0 ? match.blamed : kNetPlayers;
-                    netSay(match, netEvent(NetEventType::Died, killer));
+                    netSay(match, netEvent(NetEventType::Died, killer, netDeathOf(player, yaw, match.fellBy)));
+                    match.fellBy = 0;
                     // (What they held, left in a box: the host says where.)
                     if (match.boxCount > 0)
                     {
@@ -4289,7 +4292,6 @@ namespace hldata
             actor.pos[0] = match.glide[p].pos[0];
             actor.pos[1] = match.glide[p].pos[1];
             actor.pos[2] = match.glide[p].pos[2];
-            actor.yaw = heard.yaw;
             actor.mood = crouched ? 1 : 0;
             actor.flags = alive ? kActorSolid : 0;
             // (Dead, they are no longer shot at: what is dead is passed by.)
@@ -4301,28 +4303,9 @@ namespace hldata
             if (alive && (heard.flags & kNetShocked) && actor.shellMs.value < kNetShellHoldMs)
                 actor.shellMs.value = kNetShellHoldMs;
 #endif
-            // What they are doing, as a body does it.
-            const int speed = (heard.velocity[0] < 0 ? -heard.velocity[0] : heard.velocity[0]) +
-                              (heard.velocity[1] < 0 ? -heard.velocity[1] : heard.velocity[1]);
-            const std::uint8_t pose = !alive ? kPoseDead
-                                      : !(heard.flags & kNetOnGround) ? kPoseJump
-                                      : crouched ? (speed > 2 ? kPoseCrawl : kPoseCrouch)
-                                      : speed > 22 ? kPoseRun
-                                      : speed > 2 ? kPoseWalk
-                                                  : kPoseIdle;
-            if (pose != match.pose[p])
-            {
-                static constexpr std::uint32_t kClips[] = {0,
-                                                           nameHash("look_idle"),
-                                                           nameHash("walk"),
-                                                           nameHash("run"),
-                                                           nameHash("crouch_idle"),
-                                                           nameHash("crawl"),
-                                                           nameHash("jump"),
-                                                           nameHash("die_simple")};
-                actorPlay(a, actor, kClips[pose], pose == kPoseDead || pose == kPoseJump);
-                match.pose[p] = pose;
-            }
+            // What they are doing, as a body does it: and which way it is
+            // turned (HlNetBody.hpp).
+            netBodyStep(a, w.world, actor, match.body[p], match.pose[p], heard, ms);
             actorPlaceBox(a, match.firstActor + p);
             detail::netEgon(match, w, p, actor, heard, alive && !match.over, ms);
             // ... and walking into the map's things here, as they do there.

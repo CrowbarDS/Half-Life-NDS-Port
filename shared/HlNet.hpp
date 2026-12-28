@@ -90,10 +90,11 @@ namespace hldata
         End,      ///< host: the match is over
         Shot,     ///< `from` fired weapon `a`: v[0] yaw, v[1] pitch (65536 to the circle), v[2] 1 = second trigger
         Hit,      ///< `from` hit player `a`: v[0] damage, v[1] which of a's lives (their spawn count),
-                  ///< v[2] how long their glow shell shows yet, ms, as `from` sees it (Opposing Force)
+                  ///< v[2] how long their glow shell shows yet, ms, as `from` sees it (Opposing Force),
+                  ///< v[3] the hit group a bullet met
         Throw,    ///< `from` threw a grenade: v[0..2] from where (quarter units), v[3..5] how fast (units a second)
         Burst,    ///< `from`'s grenade went off at v[0..2] (quarter units); `a` what it was (kNetBurst*)
-        Died,     ///< `from` died; `a` = who did it (kNetPlayers: nobody else)
+        Died,     ///< `from` died; `a` = who did it (kNetPlayers: nobody else), v[0] how they fall (kDeath*)
         Spawned,  ///< `from` is back
         Score,    ///< host: player `a` has v[0] frags and v[1] deaths; v[2..3] each team's frags; v[4] their
                   ///< points in Capture the Flag
