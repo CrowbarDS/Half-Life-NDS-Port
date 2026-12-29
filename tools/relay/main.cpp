@@ -108,8 +108,9 @@ namespace
                              "  --limit    one of these limits (default in brackets), as often as needed:\n"
                              "%s"
                              "  --status-file  write how many consoles are online, rooms open and\n"
-                             "             consoles in them to PATH (JSON, each 5 s; removed on stop),\n"
-                             "             for a web server to give the project's website\n"
+                             "             consoles in them, and what each room plays, to PATH (JSON,\n"
+                             "             each 5 s; removed on stop; never a name), for a web server\n"
+                             "             to give the project's website and the converter\n"
                              "  --quiet    print nothing while running\n",
                      hldata::kRelayPort, hlrelay::Limits::help());
     }

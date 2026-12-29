@@ -304,6 +304,37 @@ namespace hlrelay
         return n;
     }
 
+    std::vector<Relay::Listed> Relay::listing(std::uint32_t nowMs, std::size_t most) const
+    {
+        std::vector<Listed> list;
+        for (const bool open : {true, false})
+        {
+            for (const auto &[id, room] : rooms_)
+            {
+                if (list.size() >= most)
+                    return list;
+                // (Signed: it may have been heard since the time given.)
+                const auto host = peers_.find(room.host);
+                if (host == peers_.end() ||
+                    static_cast<std::int32_t>(nowMs - host->second.heardMs) > static_cast<std::int32_t>(kListQuietMs))
+                    continue;
+                Listed one;
+                one.players = room.count();
+                one.most = room.open.most;
+                one.open = room.admit && one.players < one.most;
+                if (one.open != open)
+                    continue;
+                NetRoomInfo card;
+                netRoomRead(room.open.room, kNetRoomBytes, card);
+                one.game = card.game;
+                one.mode = card.mode;
+                one.map = card.mapHash;
+                list.push_back(one);
+            }
+        }
+        return list;
+    }
+
     std::size_t Relay::seekers() const
     {
         std::size_t n = 0;

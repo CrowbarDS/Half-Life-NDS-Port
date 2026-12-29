@@ -88,10 +88,21 @@ namespace hlrelay
 
     std::string Serve::statusJson(std::uint64_t unixSeconds) const
     {
-        char json[160];
-        std::snprintf(json, sizeof(json), "{\"updated\":%llu,\"consoles\":%zu,\"rooms\":%zu,\"inRooms\":%zu}\n",
+        char part[192];
+        std::snprintf(part, sizeof(part), "{\"updated\":%llu,\"consoles\":%zu,\"rooms\":%zu,\"inRooms\":%zu,\"list\":[",
                       static_cast<unsigned long long>(unixSeconds), relay_.peers(), relay_.rooms(),
                       relay_.inRooms());
+        std::string json = part;
+        bool first = true;
+        for (const Relay::Listed &room : relay_.listing(lastTick_, kMostListed))
+        {
+            std::snprintf(part, sizeof(part), "%s{\"game\":%d,\"mode\":%d,\"map\":%lu,\"players\":%d,\"most\":%d,\"open\":%s}",
+                          first ? "" : ",", room.game, room.mode, static_cast<unsigned long>(room.map), room.players,
+                          room.most, room.open ? "true" : "false");
+            json += part;
+            first = false;
+        }
+        json += "]}\n";
         return json;
     }
 } // namespace hlrelay

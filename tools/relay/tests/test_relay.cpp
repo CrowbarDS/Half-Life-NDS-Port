@@ -940,7 +940,8 @@ namespace
         check(lines.back().find("in=0 in_bytes=0 out=0") != std::string::npos, "... each minute's own");
     }
 
-    /// What the website shows: counts alone.
+    /// What the website and the converter's hub show: counts, and the rooms
+    /// in numbers alone.
     void testStatusJson()
     {
         g_sessions.clear();
@@ -950,14 +951,41 @@ namespace
         std::uint32_t now = 1000;
         std::vector<Out> out;
         Serve serve(relay, socket, now);
-        check(serve.statusJson(1763251200) == "{\"updated\":1763251200,\"consoles\":0,\"rooms\":0,\"inRooms\":0}\n",
+        check(serve.statusJson(1763251200) == "{\"updated\":1763251200,\"consoles\":0,\"rooms\":0,\"inRooms\":0,\"list\":[]}\n",
               "status: nobody online");
         const std::uint32_t id = open(relay, 0, "Gordon", 8, now, out);
         join(relay, 1, id, now, out);
         comeIn(relay, 2, now); // (looking, in no room)
-        check(serve.statusJson(5) == "{\"updated\":5,\"consoles\":3,\"rooms\":1,\"inRooms\":2}\n",
+        check(serve.statusJson(5) == "{\"updated\":5,\"consoles\":3,\"rooms\":1,\"inRooms\":2,"
+                                    "\"list\":[{\"game\":0,\"mode\":0,\"map\":0,\"players\":2,\"most\":8,\"open\":true}]}\n",
               "... a host, one let in and one looking: three online, two in one room");
         check(serve.statusJson(5).find("Gordon") == std::string::npos, "... and no name in it");
+
+        // Another game's room, full, its map and mode said; heard after the
+        // last round (its time is then behind).
+        RelayOpen o;
+        std::snprintf(o.name, sizeof(o.name), "%s", "\"},{\"");
+        o.most = 2;
+        NetRoomInfo card;
+        card.game = kGameOpFor;
+        card.mode = kNetModeTeamplay;
+        card.door = true;
+        card.mapHash = 0xFFFFFFFFu;
+        netRoomWrite(card, o.room);
+        std::uint8_t bytes[kRelayMostBytes];
+        now += 50;
+        relay.receive(at(3), bytes, relayOpenWrite(bytes, comeIn(relay, 3, now), o), now, out);
+        check(serve.statusJson(5) == "{\"updated\":5,\"consoles\":4,\"rooms\":2,\"inRooms\":3,\"list\":["
+                                    "{\"game\":0,\"mode\":0,\"map\":0,\"players\":2,\"most\":8,\"open\":true},"
+                                    "{\"game\":2,\"mode\":1,\"map\":4294967295,\"players\":1,\"most\":2,\"open\":true}]}\n",
+              "... two rooms, whatever the second is called");
+        // The first closes its door: it goes after those with a place.
+        out.clear();
+        relay.receive(at(0), bytes, relaySmallWrite(bytes, RelayKind::Admit, comeIn(relay, 0, now), 0), now, out);
+        std::vector<Relay::Listed> list = relay.listing(now, 32);
+        check(list.size() == 2 && list[0].game == kGameOpFor && !list[1].open, "... one that lets nobody in comes last");
+        check(relay.listing(now, 1).size() == 1 && relay.listing(now, 0).empty(), "... and no more than asked for");
+        check(relay.listing(now + Relay::kListQuietMs + 1, 32).empty(), "a room whose host has gone quiet is not shown");
     }
 
     void testComingIn()

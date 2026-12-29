@@ -494,13 +494,20 @@ game says that this server has none; nothing else changes, either way round.
 ## The website's counts
 
 The project's website shows, when anyone is online, how many consoles are
-on the relay, how many rooms are open, and how many consoles are in them --
-counts alone, never a name or anything a player typed. The relay writes them
-with `--status-file`:
+on the relay, how many rooms are open, and how many consoles are in them. The
+converter's hub shows the same, and a line for each room: its game, mode and
+map, and how many are in it. All of it is numbers: never a name, or anything
+else a player typed. The relay writes them with `--status-file`:
 
 ```json
-{"updated":1763251200,"consoles":3,"rooms":1,"inRooms":2}
+{"updated":1763251200,"consoles":3,"rooms":1,"inRooms":2,"list":[{"game":0,"mode":0,"map":305419896,"players":2,"most":4,"open":true}]}
 ```
+
+In `list` (32 rooms at most, those with a place first, none whose host has
+gone quiet): `game` is the game's number (`shared/HlGame.hpp`), `mode` 0 for
+a deathmatch and 1 for teams, `map` the hash of the map's name (`nameHash`;
+0: not said), and `open` whether one more may ask to come in. A relay from
+before this (v0.7.1 and older) writes no `list`.
 
 each five seconds (`updated`: the time, in seconds since 1970), written whole
 (a reader never sees half of it), and removed when the relay stops. The site

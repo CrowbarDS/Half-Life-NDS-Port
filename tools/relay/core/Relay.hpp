@@ -122,6 +122,19 @@ namespace hlrelay
         std::size_t rooms() const { return rooms_.size(); }
         /// Consoles in a room: its host and those let in.
         std::size_t inRooms() const;
+        /// A room as anyone may be shown it (Serve::statusJson): what is
+        /// played there and how many are in, in numbers. Its name is not in
+        /// it, nor anything else a player typed.
+        struct Listed
+        {
+            int game = 0, mode = 0; ///< HlGame.hpp's GameId, HlNet.hpp's kNetMode*
+            std::uint32_t map = 0;  ///< its name's hash (nameHash); 0: not said
+            int players = 0, most = 0;
+            bool open = false;      ///< there is a place, and its host lets people in
+        };
+        /// The rooms whose host is still heard, those with a place first; at
+        /// most `most` of them.
+        std::vector<Listed> listing(std::uint32_t nowMs, std::size_t most) const;
         /// Consoles playing alone that look for others (Seek).
         std::size_t seekers() const;
         const Drops &drops() const { return drops_; }

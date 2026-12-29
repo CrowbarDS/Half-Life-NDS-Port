@@ -60,9 +60,12 @@ namespace hlrelay
         /// The line of counts: how many consoles and rooms now, and what came,
         /// went and fell since `before`, over `seconds`.
         std::string statsLine(const Counts &before, unsigned seconds) const;
-        /// What the website shows (--status-file): how many consoles are
-        /// online, rooms open, and consoles in them, as of `unixSeconds` --
-        /// counts alone, nothing a player typed.
+        /// What the website and the converter's hub show (--status-file): how
+        /// many consoles are online, rooms open, and consoles in them, as of
+        /// `unixSeconds`; and the rooms (`list`, kMostListed at most), each
+        /// by its game, mode, map and how many are in -- numbers alone,
+        /// nothing a player typed.
+        static constexpr std::size_t kMostListed = 32;
         std::string statusJson(std::uint64_t unixSeconds) const;
 
     private:
