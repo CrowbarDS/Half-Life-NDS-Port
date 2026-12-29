@@ -1858,6 +1858,7 @@ namespace
             const auto hooked = expansionHooks.wireArrays;
             expansionHooks.wireArrays = &opfor::wire::arraysHook;
             const std::vector<std::uint8_t> saved = takeMapState(w, player, 9);
+            const std::vector<std::uint8_t> older = takeMapState(w, player, 9, hldata::detail::kStateBeforeCarried);
             auto swing = [&]
             {
                 std::vector<fx> track;
@@ -1869,11 +1870,18 @@ namespace
                 return track;
             };
             const std::vector<fx> straight = swing();
-            std::memset(opfor::wire::points, 0, sizeof(opfor::wire::points));
-            std::memset(opfor::wire::before, 0, sizeof(opfor::wire::before));
-            s = LogicState{};
-            player = PlayerState{};
-            const bool laid = layMapState(saved.data(), saved.size(), w, player, 9);
+            auto afresh = [&](const std::vector<std::uint8_t> &from)
+            {
+                std::memset(opfor::wire::points, 0, sizeof(opfor::wire::points));
+                std::memset(opfor::wire::before, 0, sizeof(opfor::wire::before));
+                s = LogicState{};
+                player = PlayerState{};
+                return layMapState(from.data(), from.size(), w, player, 9);
+            };
+            const bool laidOlder = afresh(older);
+            check(laidOlder && player.rope.value.hanging && swing() == straight,
+                  "a save of version 12 keeps a rope's swing too, and is laid back with it");
+            const bool laid = afresh(saved);
             const std::vector<fx> again = swing();
             check(laid && player.rope.value.hanging && again == straight,
                   "saved as it swings, the player on it, and loaded afresh: it swings on, and they with it");

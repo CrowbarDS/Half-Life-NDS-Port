@@ -423,9 +423,10 @@ namespace hldata
             stateField(a, player);
 #if HLDS_WITH(OPFOR)
             // (Where its ropes swing, and how the player on one holds it:
-            // Opposing Force's family's, HlOpforWire.hpp. Not in a state
-            // laid out before: its ropes hang afresh.)
-            if (expansionHooks.wireArrays != nullptr && age == kStateNow)
+            // Opposing Force's family's, HlOpforWire.hpp. Kept since the
+            // doors' places are; in a state from before, its ropes hang
+            // afresh.)
+            if (expansionHooks.wireArrays != nullptr && age < kStateBeforePlaces)
             {
                 fx(*points)[3] = nullptr;
                 fx(*before)[3] = nullptr;
