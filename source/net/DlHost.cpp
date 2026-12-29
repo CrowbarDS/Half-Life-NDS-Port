@@ -32,8 +32,9 @@ namespace hlrt::dlhost
         HL_TWL_TEXT(kSums, "%sdlsend/sums");
         HL_TWL_TEXT(kKeys, "%sdlsend/%08lx.key");
 
+        /// Read of a file in a frame, while there is some of it left: once,
+        /// for the lobby's music (MapShare.cpp's kRead).
         constexpr std::size_t kSlice = 16 * 1024;
-        constexpr int kSlices = 4; ///< a frame, while there is some of it left
 
         struct Host
         {
@@ -241,30 +242,30 @@ namespace hlrt::dlhost
         if (host == nullptr)
             return;
         stir();
+        // (Those whose sums are known already are passed by, as many as a
+        // frame has time for.)
         const std::uint32_t frame = Global::vblanks();
-        for (int n = 0; n < kSlices && !host->ready && Global::vblanks() == frame; ++n)
+        while (host->file == nullptr && !host->ready && Global::vblanks() == frame)
         {
-            if (host->file == nullptr)
-            {
-                if (!openNext())
-                    allKnown();
-                continue;
-            }
-            const std::size_t got = std::fread(host->room, 1, kSlice, host->file);
-            host->crc = crc32Update(host->crc, host->room, got);
-            host->done += static_cast<std::uint32_t>(got);
-            if (got == kSlice && host->done < host->bytes)
-                continue;
-            const bool good = host->done == host->bytes;
-            const std::uint32_t crc = crc32Finish(host->crc);
-            const char *name = host->wanted[host->at].path;
-            if (good && !ofProgram(name))
-            {
-                host->sums.put(name, host->bytes, host->when, crc);
-                host->sumsNew = true;
-            }
-            next(good, crc);
+            if (!openNext())
+                allKnown();
         }
+        if (host->file == nullptr)
+            return;
+        const std::size_t got = std::fread(host->room, 1, kSlice, host->file);
+        host->crc = crc32Update(host->crc, host->room, got);
+        host->done += static_cast<std::uint32_t>(got);
+        if (got == kSlice && host->done < host->bytes)
+            return;
+        const bool good = host->done == host->bytes;
+        const std::uint32_t crc = crc32Finish(host->crc);
+        const char *name = host->wanted[host->at].path;
+        if (good && !ofProgram(name))
+        {
+            host->sums.put(name, host->bytes, host->when, crc);
+            host->sumsNew = true;
+        }
+        next(good, crc);
     }
 
     HL_TWL_CODE bool ready() { return host != nullptr && host->ready; }

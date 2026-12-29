@@ -12,6 +12,7 @@
 #include <sys/statvfs.h>
 
 #include "Global.hpp"
+#include "data/CardRead.hpp"
 #include "HlAirBank.hpp"
 #include "HlLevel.hpp"
 #ifndef HLDS_CHILD
@@ -23,13 +24,15 @@ namespace hlrt
 {
     namespace
     {
-        /// Read in pieces of this, as many a frame as kSlice: what a frame
-        /// can spare of a lobby's (a 3 MB map in about three seconds).
-        constexpr int kRead = 2048;
-        constexpr int kSlice = 8;
+        /// Read a piece of this a frame (a 3 MB map in some six seconds). One
+        /// long, not many short: while the DSi's SD answers a read, some
+        /// 1.7 ms however short, the ARM7 does no sound, which has 11 to
+        /// 15 ms in hand, the music's own reads among them. (Eight of 2 KB:
+        /// the lobby's music broke up for as long as they went on.)
+        constexpr int kRead = static_cast<int>(kCardPiece);
         // (All of it in the DSi's memory: a DS has none of this. Nothing here
         // with a constructor -- they run on a DS too; TWL_BSS is cleared.)
-        TWL_BSS std::uint8_t readRoom[kRead];
+        alignas(32) TWL_BSS std::uint8_t readRoom[kRead];
 
         /// What this card's own maps were found to come to.
         struct Known
@@ -188,25 +191,20 @@ namespace hlrt
     {
         if (file_ == nullptr)
             return true;
-        for (int n = 0; n < kSlice; ++n)
-        {
-            const std::size_t got = std::fread(readRoom, 1, kRead, file_);
-            running_ = hldata::crc32Update(running_, readRoom, got);
-            if (membersOf_ != 0)
-                members(readRoom, bytes - hldata::kMapCardHeadBytes, static_cast<std::uint32_t>(got));
-            bytes += static_cast<std::uint32_t>(got);
-            if (got < static_cast<std::size_t>(kRead))
-            {
-                good = std::ferror(file_) == 0;
-                crc = hldata::crc32Finish(running_);
-                if (membersOf_ != 0 && good && hostHeadBytes != 0 && hostNext >= hostFiles)
-                    hostFor = membersOf_;
-                std::fclose(file_);
-                file_ = nullptr;
-                return true;
-            }
-        }
-        return false;
+        const std::size_t got = std::fread(readRoom, 1, kRead, file_);
+        running_ = hldata::crc32Update(running_, readRoom, got);
+        if (membersOf_ != 0)
+            members(readRoom, bytes - hldata::kMapCardHeadBytes, static_cast<std::uint32_t>(got));
+        bytes += static_cast<std::uint32_t>(got);
+        if (got == static_cast<std::size_t>(kRead))
+            return false;
+        good = std::ferror(file_) == 0;
+        crc = hldata::crc32Finish(running_);
+        if (membersOf_ != 0 && good && hostHeadBytes != 0 && hostNext >= hostFiles)
+            hostFor = membersOf_;
+        std::fclose(file_);
+        file_ = nullptr;
+        return true;
     }
 
     /// `bytes` of the file from `at`: its head kept, until the members it

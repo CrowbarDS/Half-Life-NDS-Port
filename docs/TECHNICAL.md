@@ -1329,9 +1329,13 @@ Milestone 11, "levels of detail".
   a line's next word is not read ahead while another thread is in the card.
   Where the ARM9 reads the card itself (a DSpico in a DSi), only the title's
   track has the long ring, read in the frame: a lobby plays it while files
-  are sent, read and written. In a map such a card keeps the short one, since
-  8 KB is much for one frame. A DS has the short one alone, and its lobby is
-  silent; so is one whose players may talk, for the microphones.
+  are sent, read and written. Whatever a lobby reads whole, for its checksum
+  (the match's map, the files for the guests), it reads one piece of a frame:
+  the ARM7 does no sound while the DSi's SD answers, some 1.7 ms for the
+  shortest read, and eight of those a frame broke the music up. In a map a
+  card the ARM9 reads keeps the short ring, since 8 KB is much for one frame.
+  A DS has the short one alone, and its lobby is silent; so is one whose
+  players may talk, for the microphones.
 - The pipeline (`arm7/source/Pipeline.arm.cpp`): the console's own mixer
   adds up the sounds' channels; its left and right are captured into rings
   in the ARM7's memory, and every 64 samples what was captured, with the
