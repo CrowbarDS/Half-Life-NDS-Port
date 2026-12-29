@@ -91,6 +91,10 @@ namespace hlrt
         /// The pieces of a stream sent a frame while a match waits for it,
         /// online (else as many as the radio takes: netlink::sendRoom).
         constexpr int kAirServeFrames = 4;
+        /// ... and during a match, to a console come into it: after the
+        /// game's own frame, which must not wait behind them.
+        constexpr int kAirMatchFrames = 2;
+        constexpr int kAirMatchKept = 5; ///< (of netlink::sendRoom's, left free)
         /// What is asked for (HlAirBank.hpp), the pieces a frame online:
         /// a datagram each, through the relay to every client of the room.
         constexpr int kOnlineFetchPieces = 4;
@@ -437,13 +441,12 @@ namespace hlrt
 
     bool NetGame::knock(int &ticket, char *name)
     {
-        // (A match on: one at the door, of those with the game, a second
-        // after it said who it is -- a console sent the game says that it is
-        // one by then, and goes.)
+        // (A match on: one at the door, a second after it said who it is -- a
+        // console sent the game says that it is one by then, and is asked
+        // about once it has what it needs: doorFrame.)
         for (int c = 1; c < kNetPlayers && matchOn() && isHost(); ++c)
         {
-            if (((match_.knocking >> c) & 1) && doorTicket_[c] != 0 && Global::vblanks() - doorAt_[c] >= 60 &&
-                !((guests_ >> c) & 1))
+            if (((match_.knocking >> c) & 1) && doorTicket_[c] != 0 && Global::vblanks() - doorAt_[c] >= 60)
             {
                 ticket = doorTicket_[c];
                 std::memcpy(name, match_.knockNames[c], kNetTextBytes);
@@ -2160,6 +2163,7 @@ namespace hlrt
             at = 0;
 #ifndef HLDS_CHILD
         away_ = sentAway_ = 0;
+        lateMask_ = lateSent_ = lateReady_ = lateOut_ = 0;
         for (std::uint8_t &stage : backStage_)
             stage = 0;
 #endif
@@ -2238,6 +2242,9 @@ namespace hlrt
         }
     }
 
+    // (Small rather than fast, to the end of hostLinks: a few tests a frame.)
+#pragma GCC push_options
+#pragma GCC optimize("Os")
     /// The host: who is at the door (NetMatch::strangers), looked at every frame.
     void NetGame::doorFrame()
     {
@@ -2245,7 +2252,10 @@ namespace hlrt
         for (int c = 1; c < kNetPlayers; ++c)
         {
             const unsigned bit = 1u << c;
-            if (!(match_.strangers & bit) || !(match_.knocking & bit))
+            // (One sent the game, still taking its letters and its pictures:
+            // asked about once it says what room it has.)
+            if (!(match_.strangers & bit) || !(match_.knocking & bit) ||
+                ((guests_ & bit) && matchOn() && match_.doorOpen && (rooms_[c] == 0 || match_.host().clients[c].waitless)))
             {
                 doorTicket_[c] = 0;
                 continue;
@@ -2255,8 +2265,10 @@ namespace hlrt
                 doorTicket_[c] = kDoorTickets | (++doorCount_ & 0xFFFF) << 3 | c;
                 doorAt_[c] = now;
             }
-            if ((guests_ & bit) || (matchOn() && !match_.doorOpen))
+            if (matchOn() && !match_.doorOpen)
                 turnAway(c, kNetRefuseMatchOn);
+            else if (matchOn() && (guests_ & bit) && !guestFits(c))
+                turnAway(c, kNetRefuseNoRoom);
             else if (doorFull_ & bit)
                 turnAway(c, kNetRefuseFull);
             // (The match over meanwhile: in, to play the next. Online, the
@@ -2303,6 +2315,8 @@ namespace hlrt
     {
         backStage_[c] = 1;
         ready_ &= ~(1u << c);
+        lateSent_ &= ~(1u << c);
+        lateReady_ &= ~(1u << c);
         startAt_[c] = match_.host().out.next();
         match_.host().out.add(netEvent(NetEventType::Start, c, static_cast<std::int16_t>(matchHash_ & 0xFFFF),
                                        static_cast<std::int16_t>(matchHash_ >> 16), match_.fragLimit, match_.minuteLimit,
@@ -2393,8 +2407,7 @@ namespace hlrt
         knockAt_ = againAt_ = 0;
 #endif
         match_.strangers = 0;
-        for (std::uint8_t &stage : backStage_)
-            stage = 0;
+        lateStop();
     }
 
     /// Everyone told that a player is not heard any more, or is again.
@@ -2461,6 +2474,8 @@ namespace hlrt
             {
                 if (quiet.step(now, kNetQuietLocal) == NetQuiet::Gone && kickAt_[c] == 0)
                     letGo(c);
+                // (Taking the game's pictures, it does not follow the stream.)
+                client.waitless = client.waitless || client.heard >= 30;
                 continue;
             }
             switch (quiet.step(now, !match                ? kNetQuietLobby
@@ -2522,6 +2537,7 @@ namespace hlrt
         if (match && !online() && lagging > 0 && host.out.count >= NetOutbox::kMost - 4)
             letGo(lagging);
     }
+#pragma GCC pop_options
 #endif
 
 #if HLDS_COMES_BACK
@@ -2684,6 +2700,13 @@ namespace hlrt
         ready_ = 0;
         goAsked_ = false;
         phase_ = Phase::Serving;
+        // (Still on its way out of the last match: it would not hear this.)
+        for (int c = 1; c < kNetPlayers; ++c)
+        {
+            if ((lateOut_ >> c) & 1)
+                netlink::kick(c);
+        }
+        lateOut_ = 0;
         // (Said before anything else: a console sent the game is told before
         // its stream begins, and the others load at once.)
         for (int n = 0; n < 6; ++n)
@@ -2724,7 +2747,19 @@ namespace hlrt
 
     HL_OVL_CODE(front) void NetGame::serveNextBody()
     {
-        unsigned mask = guests_ & netlink::clients() & ~cardGuests_;
+        if (serveStep(guests_ & netlink::clients() & ~cardGuests_))
+            return;
+        // Sent (or nobody to send it to): those with cards that have not the
+        // map are sent it next (the frame sees to it), then this console's own.
+        serveStage_ = 3;
+        serveCards();
+    }
+
+    /// The next of what the consoles of `mask`, sent the game, need for the
+    /// map: begun. False: there is no more. (Part of both that call it, each
+    /// in an overlay of its own.)
+    inline __attribute__((always_inline)) bool NetGame::serveStep(unsigned mask)
+    {
         const NetMapInfo *info = nullptr;
         for (const NetMapInfo &one : mapInfo_)
         {
@@ -2739,13 +2774,13 @@ namespace hlrt
             if (group > 0 && group < static_cast<int>(sizeof(kAirGroupNames) / sizeof(kAirGroupNames[0])) &&
                 airBegin(AirStream::Base, kAirGroupNames[group], std::string("air/") + kAirGroupNames[group] + ".base.hgs",
                          mask))
-                return;
+                return true;
         }
         if (serveStage_ <= 1 && mask != 0)
         {
             serveStage_ = 2;
             if (airBegin(AirStream::Map, pendingMap_, "air/" + pendingMap_ + ".hgs", mask, serveSkill_))
-                return;
+                return true;
             // (Not on this card to be sent: they cannot play it.)
             for (int c = 1; c < kNetPlayers; ++c)
             {
@@ -2765,15 +2800,125 @@ namespace hlrt
             {
                 ++serveCharacter_;
                 ++serveCharacters_;
-                return;
+                return true;
             }
             serveCharacters_ += wanted ? 1 : 0;
         }
-        // Sent (or nobody to send it to): those with cards that have not the
-        // map are sent it next (the frame sees to it), then this console's own.
-        serveStage_ = 3;
-        serveCards();
+        return false;
     }
+
+    // ---------------------------- a console sent the game, come into a match
+
+#pragma GCC push_options
+#pragma GCC optimize("Os")
+
+    /// Whether the match's map fits console `c`, as START asks of each.
+    bool NetGame::guestFits(int c) const
+    {
+        for (const NetMapInfo &one : mapInfo_)
+        {
+            if (one.name == pendingMap_)
+                return netMapOffered(one, true, rooms_[c]);
+        }
+        return false;
+    }
+
+    /// Its map up: told to go, with the match's time.
+    void NetGame::lateGo(int c)
+    {
+        match_.host().out.add(netEvent(NetEventType::Go, c, static_cast<std::int16_t>(match_.playedMs & 0xFFFF),
+                                       static_cast<std::int16_t>(match_.playedMs >> 16)));
+        backStage_[c] = 2;
+    }
+
+    /// The host, once a frame of a match: those told the map who were sent the
+    /// game are sent it, all that wait at once, a stream at a time.
+    void NetGame::lateFrame()
+    {
+        if (air_.sending() || !matchOn() || match_.isCoop() || online())
+            return;
+        if (lateMask_ == 0)
+        {
+            for (int c = 1; c < kNetPlayers; ++c)
+            {
+                const unsigned bit = 1u << c;
+                if (backStage_[c] == 1 && (guests_ & bit) && rooms_[c] != 0 && !(lateSent_ & bit))
+                    lateMask_ |= bit;
+            }
+            if (lateMask_ == 0)
+                return;
+            serveStage_ = 0;
+            serveCharacter_ = 1;
+            serveCharacters_ = 0;
+        }
+        lateMask_ &= netlink::clients();
+        if (lateMask_ != 0 && lateNext())
+            return;
+        lateSent_ |= lateMask_;
+        for (int c = 1; c < kNetPlayers; ++c)
+        {
+            if ((lateMask_ & lateReady_) >> c & 1)
+                lateGo(c);
+        }
+        lateMask_ = lateReady_ = 0;
+    }
+
+    HL_OVL_GATED bool NetGame::lateNext()
+    {
+        HL_MATCH_WORK();
+        return lateNextBody();
+    }
+
+    HL_OVL_CODE(match) bool NetGame::lateNextBody()
+    {
+        return serveStep(lateMask_);
+    }
+
+    /// The match is left with some still on their way into it: what they were
+    /// being sent stops, and they wait in the lobby with the others.
+    void NetGame::lateStop()
+    {
+        for (int c = 1; c < kNetPlayers; ++c)
+        {
+            if (backStage_[c] != 0)
+            {
+                lateOut_ |= 1u << c;
+                lateOutAt_ = Global::vblanks();
+            }
+            backStage_[c] = 0;
+        }
+        if (lateMask_ != 0)
+            airEnd();
+        lateMask_ = lateSent_ = lateReady_ = 0;
+    }
+
+    /// The host: those left on the way told so. (One that is loading does not
+    /// follow the stream, which has gone on without it: said when it does.)
+    void NetGame::lateOutFrame()
+    {
+        lateOut_ &= netlink::clients();
+        const bool enough = Global::vblanks() - lateOutAt_ >= kLateOutVblanks;
+        for (int c = 1; c < kNetPlayers; ++c)
+        {
+            const unsigned bit = 1u << c;
+            if (!(lateOut_ & bit))
+                continue;
+            const NetHost::Client &client = match_.host().clients[c];
+            if (enough)
+                netlink::kick(c); // (it never got out of it)
+            else if (client.waitless || client.heard >= 30)
+                continue;
+            else
+            {
+                // (And who is who now, which it did not hear either.)
+                match_.host().out.add(netEvent(NetEventType::Cancel, c));
+                detail::netTellAll(match_);
+            }
+            lateOut_ &= ~bit;
+        }
+    }
+
+#pragma GCC pop_options
 
     void NetGame::serveCards()
     {
@@ -2856,6 +3001,9 @@ namespace hlrt
         // A console that has just come asks for the game itself.
         if (stream == AirStream::Common && serve == 0)
         {
+            // (At the door of a match nobody may come into: it is told so.)
+            if (matchOn() && ((match_.strangers >> from) & 1) && !match_.doorOpen)
+                return;
             if (air_.sending() && air_.stream == AirStream::Common)
                 air_.add(from);
             else if (!air_.sending())
@@ -3376,12 +3524,12 @@ namespace hlrt
                 else if (!(now & bit) && (clientsWere_ & bit))
                 {
 #ifndef HLDS_CHILD
-                    // (Its link lost in a match, not sent away, a console with
-                    // the game: its place kept for it, as it was.)
+                    // (Its link lost in a match, not sent away: its place
+                    // kept for it, as it was.)
                     const bool stranger = (match_.strangers & bit) != 0;
                     // (A mission's partner's always: it does not go on without.)
                     const bool hold = matchOn() && !stranger &&
-                                      (match_.isCoop() || (!(sentAway_ & bit) && !(guests_ & bit) && !online() &&
+                                      (match_.isCoop() || (!(sentAway_ & bit) && !online() &&
                                                            match_.host().clients[c].console != 0 && match_.names[c][0] != 0));
                     sentAway_ &= ~bit;
                     backStage_[c] = 0;
@@ -3391,6 +3539,8 @@ namespace hlrt
                     fetch_.forget(c);
                     guests_ &= ~bit;
                     cardTakers_ &= ~bit;
+                    lateMask_ &= ~bit;
+                    lateReady_ &= ~bit;
                     if (hold || stranger)
                     {
                         rooms_[c] = 0;
@@ -3554,6 +3704,10 @@ namespace hlrt
 #ifndef HLDS_CHILD
                 continue;
 #else
+                // (Another console's, come into a match under way: not for
+                // those in it, nor for one that has not been told the map.)
+                if (match_.rules.demo == 0 && !starting_)
+                    continue;
                 int reply = 0;
                 if (guest::airFrame(bytes, size, airReply_, reply, head))
                 {
@@ -3590,6 +3744,11 @@ namespace hlrt
                 if (phase_ == Phase::Serving)
                     serveNext();
             }
+        }
+        if (isHost())
+        {
+            lateOutFrame();
+            lateFrame();
         }
 #endif
 
@@ -3741,7 +3900,8 @@ namespace hlrt
             lost(match_.refused == kNetRefuseKicked ? "The host has let you go."
                  : match_.refused == kNetRefuseIdle ? "The host sent you away: idle too long."
                  : match_.refused == kNetRefuseLate ? "This console took too long to load the map."
-                 : match_.refused == kNetRefuseNoRoom ? netDemoRefusal(false)
+                 : match_.refused == kNetRefuseNoRoom && match_.rules.demo != 0 ? netDemoRefusal(false)
+                 : match_.refused == kNetRefuseNoRoom ? "The match's map is too big for this console."
                  : match_.refused == kNetRefuseMatchOn ? "A match is on: try again when it is over."
                  : match_.refused == kNetRefuseNo   ? "The host did not let you in."
 #if HLDS_WITH(DECAY)
@@ -3788,11 +3948,13 @@ namespace hlrt
                     !missionReady(c, missionTheirs_))
                     continue;
 #endif
+                // (One being sent the map: once who the others are is sent too.)
                 if (backStage_[c] == 1 && matchOn())
                 {
-                    match_.host().out.add(netEvent(NetEventType::Go, c, static_cast<std::int16_t>(match_.playedMs & 0xFFFF),
-                                                   static_cast<std::int16_t>(match_.playedMs >> 16)));
-                    backStage_[c] = 2;
+                    if ((lateMask_ >> c) & 1)
+                        lateReady_ |= 1u << c;
+                    else
+                        lateGo(c);
                 }
                 else if (backStage_[c] == 2 && matchOn())
                 {
@@ -3937,8 +4099,9 @@ namespace hlrt
             }
             // (A Start or a Go to one player alone -- one come back mid-match
             // -- is that one's.)
-            if ((event.type == NetEventType::Go || event.type == NetEventType::Start) && !isHost() && event.a != 0 &&
-                event.a != match_.me)
+            // (So is a Cancel to one: the match ended on its way into it.)
+            if ((event.type == NetEventType::Go || event.type == NetEventType::Start || event.type == NetEventType::Cancel) &&
+                !isHost() && event.a != 0 && event.a != match_.me)
                 continue;
             if (event.type == NetEventType::Go && !isHost())
             {
@@ -4062,9 +4225,6 @@ namespace hlrt
                 // (A vote keeps its own time: voteFrame.)
                 if (match_.vote.count <= 1 && overMs_ >= match_.rules.chatSeconds * 1000)
                     goBackToLobby();
-                // (A console come for the game itself, meanwhile.)
-                if (air_.sending() && air_.stream == AirStream::Common)
-                    airSend(1);
             }
 #endif
             if (!isHost() && overMs_ >= (match_.rules.chatSeconds + match_.rules.voteSeconds + 30) * 1000)
@@ -4088,6 +4248,13 @@ namespace hlrt
 #else
             fetchHostFrame();
 #endif
+            // (A console sent the game, come during the match: its map, or
+            // the game itself.)
+            if (air_.sending())
+            {
+                const int room = netlink::sendRoom(kAirServeFrames) - kAirMatchKept;
+                airSend(room < kAirMatchFrames ? room : kAirMatchFrames);
+            }
 #endif
         }
         else
@@ -5378,6 +5545,7 @@ namespace hlrt
         NetEvent over = netEvent(NetEventType::End);
         over.v[0] = 1;
         netSay(match_, over);
+        lateStop();
         lobbyAsked_ = true;
     }
 
@@ -5548,7 +5716,8 @@ namespace hlrt
 
     bool NetGame::nextDue(std::string &map)
     {
-        if (phase_ != Phase::Hosting || nextMap_.empty() || Global::vblanks() - nextAt_ < kNextWaitVblanks)
+        // (And for one the last match ended on, on its way into it.)
+        if (phase_ != Phase::Hosting || nextMap_.empty() || Global::vblanks() - nextAt_ < kNextWaitVblanks || lateOut_ != 0)
             return false;
         map = nextMap_;
         return true;

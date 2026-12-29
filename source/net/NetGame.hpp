@@ -127,12 +127,8 @@ namespace hlrt
         static constexpr bool watching() { return false; }
         static constexpr bool steppedOut() { return false; }
 #endif
-#ifndef HLDS_CHILD
         /// A client's: the host is being asked whether to let it in.
         bool atDoor() const { return match_.atDoor; }
-#else
-        static constexpr bool atDoor() { return false; }
-#endif
         /// Whether consoles without the game are offered it: the setting's
         /// word, and never online (nothing is sent by Download Play there).
         bool guestsOffered() const;
@@ -938,6 +934,23 @@ namespace hlrt
         void airAsk(int from, const std::uint8_t *bytes, int size);
         void serveNext();
         void serveNextBody(); ///< (its work, in the front end's overlay)
+        bool serveStep(unsigned mask);
+        // Consoles sent the game that come into a match under way: those the
+        // map is being sent to, or has been since they were told it, and
+        // those with it up that are told to go once all of it is sent.
+        unsigned lateMask_ = 0, lateSent_ = 0, lateReady_ = 0;
+        bool guestFits(int c) const;
+        void lateGo(int c);
+        void lateFrame();
+        bool lateNext();
+        bool lateNextBody(); ///< (its work, in the match's overlay)
+        void lateStop();
+        /// ... and those the match ended on: each told once it is heard again,
+        /// and waited for a while before the next (vblanks).
+        static constexpr std::uint32_t kLateOutVblanks = 20 * 60;
+        unsigned lateOut_ = 0;
+        std::uint32_t lateOutAt_ = 0;
+        void lateOutFrame();
 #else
         hldata::AirHead airAsked_;
         bool airPending_ = false;

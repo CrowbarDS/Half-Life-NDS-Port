@@ -72,6 +72,8 @@ SeatYou =  (you)
 SeatSilent =  (no signal)
 StartAlone = Nobody else is here, and nobody can join once the match has begun.
 StartAloneAsk = Nobody else is here. Others can ask to join once the match has begun.
+# The lobby, come to a match that is on.
+AtDoor = A match is on. Asking the host whether to let you in: you will watch it, and play when there is a place.
 SeatOpenHelp = An open place: a console looking for a game can join.
 # A player touched: how they do, and how good their link is.
 SeatLine = %s: %d frags, %d deaths.%s%s%s

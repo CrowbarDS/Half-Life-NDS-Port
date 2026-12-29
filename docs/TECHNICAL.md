@@ -2171,10 +2171,10 @@ Milestone 11, "levels of detail".
     (`Global::setMapFile`), and kept, one version a map, so the next time
     nothing is sent. A DSi's alone: the code and its tables are in the
     DSi's memory, and a DS goes by the map's name as before.
-  - **A link lost in a match** (the local wireless; a console with the
-    game, not one sent it). The host keeps the player's place until the
-    match ends: name, frags, look, known by the radio's address. Its body
-    leaves the world and the others read "NAME lost the link". A client
+  - **A link lost in a match** (the local wireless). The host keeps the
+    player's place until the match ends: name, frags, look, known by the
+    radio's address. Its body leaves the world and the others read "NAME
+    lost the link". A client
     silent ten seconds is let go and kept so; so is the one holding the
     host's events back when they near the most it keeps, rather than every
     console losing them. The console that lost the link looks for its host
@@ -2188,6 +2188,21 @@ Milestone 11, "levels of detail".
     is taken). A console with no place held is told a match is on. Online
     there is no address to know a console by, and the relay takes a session
     up again itself: a player whose link is lost there is gone, as before.
+  - **A console sent the game, come into a match under way.** It has no
+    map to load, so the host sends it one while it plays (`lateFrame`): the
+    streams a match's start sends (the base if it has not got it, the map
+    packed for it, who the others chose to be), one after another, two
+    pieces a frame at most and only behind the game's own frame. It first
+    takes the letters and pictures any console sent the game needs, and is
+    asked about once it has them and has said what room it has; a map too
+    big for it is refused there. All the rest is a console come back's:
+    Start, Ready, Go, Ready. Go waits until all of it is sent, since a
+    console that plays takes no stream. The match left meanwhile, the
+    sending stops and it waits in the lobby (`lateStop`), told so once it is
+    heard again (`lateOutFrame`): the host's events went on without it while
+    it loaded. The next match waits for it, twenty seconds at most. A
+    console takes no stream before its own Start: those in the match hear
+    the pieces too.
   - **Chat** (a DSi's: CHAT in the lobby's bar and on a match's pause
     page, the menu's own keyboard, the match going on meanwhile). A line of
     up to 59 letters goes as Chat events, twelve bytes each, in order and
@@ -2198,8 +2213,7 @@ Milestone 11, "levels of detail".
     "NAME: text", apart from who killed whom. One line every two seconds a
     console.
   - **Watching** (SPECTATE in the lobby or on the pause page, or a match
-    joined while it is on). On a console sent the game too, but for coming
-    in while a match is on: it comes with a match's start alone. Never the host's
+    joined while it is on). On a console sent the game too. Never the host's
     player, who has neither row and is not let (`netSetWatch`): the others'
     match runs on that console. The touch screen
     shows a panel in place of the player's controls: who plays, by name with

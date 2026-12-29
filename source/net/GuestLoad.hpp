@@ -68,6 +68,9 @@ namespace hlrt::guest
     /// The maps offered, in order.
     int offeredCount();
     std::string offeredName(int index);
+    /// The last stream taken stopped before its end: the host gave it up, or
+    /// has gone.
+    bool airStopped();
     /// Its stream to the "air:" drive, as the map is loaded; false if there
     /// is none, or it is not a stream of this version.
     bool beginMap(const std::string &map);

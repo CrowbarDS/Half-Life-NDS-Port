@@ -90,8 +90,6 @@ TitleConnecting = CONNECTING
 TitleServing = SERVING THE DEMO
 # JOIN, online.
 AskingHost = Asking the host...
-# The lobby, come to a match that is on.
-AtDoor = A match is on. Asking the host whether to let you in: you will watch it, and play when there is a place.
 # ONLINE, under its rows.
 OnlineRelay = Through the relay in server.ini,
 OnlineWifi = on the console's saved Wi-Fi.

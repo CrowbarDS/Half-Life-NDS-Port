@@ -3438,7 +3438,10 @@ int main(int argc, char *argv[])
                     else
                     {
                         // (Said, for a while: then the lobby, for the next.)
-                        hlrt::bottomScreen.showMessage("CANNOT LOAD", error.c_str());
+                        if (hlrt::guest::airStopped())
+                            hlrt::bottomScreen.showMessage("NOT RECEIVED", "The host stopped sending the map.");
+                        else
+                            hlrt::bottomScreen.showMessage("CANNOT LOAD", error.c_str());
                         for (int n = 0; n < 180; ++n)
                             Global::waitVBlank();
                     }

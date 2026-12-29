@@ -905,8 +905,8 @@ namespace hlrt
         const NetMatch &match = netGame.match();
         unsigned sum = static_cast<unsigned>(netGame.phase()) * 7919u + match.profileStamp * 104729u +
                        static_cast<unsigned>(match.rules.mode) * 31u + match.rules.most + netGame.guestRoom() * 977u;
-#ifndef HLDS_CHILD
         sum = sum * 3u + (netGame.atDoor() ? 1u : 0u);
+#ifndef HLDS_CHILD
         // (What was said, and whether it is still shown.)
         sum = sum * 131u + netGame.chatStamp() * 2u + (isDSiMode() && chatRecent() ? 1u : 0u);
 #endif
@@ -3391,14 +3391,12 @@ namespace hlrt
                 drawWrapped(canvas, small, x, y, g.line, 0, kLast, said, inkFor(small, kUiWhite), kWidth);
                 return;
             }
-#ifndef HLDS_CHILD
             // (Come during a match: the host is being asked.)
             if (!chosen && netGame.atDoor())
             {
-                drawWrapped(canvas, small, x, y, g.line, 0, kLast, uiText(host::AtDoor), inkFor(small, kUiWhite), kWidth);
+                drawWrapped(canvas, small, x, y, g.line, 0, kLast, uiText(lob::AtDoor), inkFor(small, kUiWhite), kWidth);
                 return;
             }
-#endif
             if (!chosen)
             {
 #if HLDS_WITH(DECAY)

@@ -403,11 +403,11 @@ namespace hldata
         bool doorOpen = false;
         std::uint8_t knocking = 0;
         char knockNames[kNetPlayers][kNetTextBytes] = {};
-        /// A client's: the host is being asked whether to let it in, and
-        /// the map it would need.
-        bool atDoor = false;
+        /// A client's: the map it would need, were it let in (atDoor).
         std::uint32_t doorMap = 0;
 #endif
+        /// A client's: the host is being asked whether to let it in.
+        bool atDoor = false;
         NetSprayMark sprays[kNetPlayers];
         std::int32_t sprayWaitMs = 0; ///< until this console's player may spray again
         std::int32_t playedMs = 0;
@@ -1948,10 +1948,8 @@ namespace hldata
                 {
                     std::memcpy(match.names[event.a], event.text, kNetTextBytes);
                     match.names[event.a][kNetTextBytes - 1] = 0;
-#ifndef HLDS_CHILD
                     // (Its own: it is in.)
                     match.atDoor = match.atDoor && event.a != match.me;
-#endif
                 }
                 break;
             case NetEventType::Shot:
@@ -2385,13 +2383,11 @@ namespace hldata
             case NetEventType::Door:
                 if (!host && event.a == match.me && match.me != 0)
                 {
-#ifndef HLDS_CHILD
                     match.atDoor = true;
+#ifndef HLDS_CHILD
+                    // (A console sent the game is sent the map as well.)
                     match.doorMap = static_cast<std::uint16_t>(event.v[0]) |
                                     static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[1])) << 16;
-#else
-                    // (A console sent the game comes in with a match's start alone.)
-                    match.refused = kNetRefuseMatchOn;
 #endif
                 }
                 break;

@@ -1612,6 +1612,8 @@ namespace hlrt::guest
             offers[offerCount++] = Offer{map, nullptr, 0, std::string(), true};
     }
 
+    bool airStopped() { return airLost; }
+
     void onMapProgress(void (*progress)(int percent)) { mapProgress = progress; }
 
     bool bootParam(hldata::NetDlParam &param)

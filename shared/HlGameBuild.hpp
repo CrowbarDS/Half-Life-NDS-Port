@@ -72,14 +72,9 @@
 #define HLDS_DS_CHILD 0
 #endif
 
-// A program that comes back to a match it lost the link to: the card's. (A
-// console sent the game has no map to come back with -- but Decay's, whose
-// missions are on its SD card.)
-#if !defined(HLDS_CHILD) || HLDS_WITH(DECAY)
+// A program that comes back to a match it lost the link to, or comes into one
+// under way. (A console sent the game is sent the map again.)
 #define HLDS_COMES_BACK 1
-#else
-#define HLDS_COMES_BACK 0
-#endif
 
 // A program whose player may watch a match (HlNetWatch.hpp): not the console
 // sent Decay's, which plays its missions alone, and nobody watches those.
