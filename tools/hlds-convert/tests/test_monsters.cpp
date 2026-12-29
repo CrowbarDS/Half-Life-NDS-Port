@@ -92,6 +92,52 @@ namespace
             check(higher > 5 && higher < 35, "... and about half the time a little higher");
         }
         {
+            // A battery: the suit says how much power that makes, to the
+            // nearest five in a hundred, by the map's own lines for it.
+            LevelView level;
+            LevelHeader header{};
+            LogicWorld w;
+            SoundQueue heard;
+            w.heard = &heard;
+            w.level = &level;
+            level.header = &header;
+            header.powerLines = 101; // (its first is sentence 100)
+            const auto saysNext = [&](PlayerState &who)
+            {
+                heard.count = 0;
+                who.suit.waitMs = 0;
+                hldata::detail::suitTick(w, who, 33);
+                return heard.count == 1 && (heard.events[0].flags & kSoundSentence) && heard.events[0].volume == 32
+                           ? static_cast<int>(heard.events[0].sound)
+                           : -1;
+            };
+            const auto battery = [](PlayerState &who)
+            {
+                std::uint32_t got = 0;
+                return hldata::detail::itemTake(who, static_cast<std::uint8_t>(ItemKind::Battery), got);
+            };
+            PlayerState q = fresh(100, 0);
+            check(battery(q) && q.inv.armor == 15 && saysNext(q) == 102, "a battery taken: power, fifteen percent");
+            check(q.suit.waitMs == 3500, "... and nothing else for three and a half seconds");
+            q.inv.armor = 0;
+            check(battery(q) && saysNext(q) == -1, "... not said again within thirty seconds");
+            check(battery(q) && saysNext(q) == 105, "... but thirty is");
+            for (int ms = 0; ms < 30000; ms += 33)
+                hldata::detail::suitTick(w, q, 33);
+            q.inv.armor = 0;
+            check(battery(q) && saysNext(q) == 102, "... and fifteen, once they are over");
+            q = fresh(100, 95);
+            check(battery(q) && q.inv.armor == 100 && saysNext(q) == 119, "all of it: one hundred percent");
+            check(!battery(q) && saysNext(q) == -1, "... and a battery left lying says nothing");
+            q = fresh(100, 0);
+            q.suit.silent = true;
+            check(battery(q) && saysNext(q) == -1, "nor does the suit in a match");
+            q = fresh(100, 0);
+            header.powerLines = 0;
+            check(battery(q) && saysNext(q) == -1 && q.suit.waitMs == 0 && q.suit.queue[0] < 0,
+                  "in a map without the lines it is passed over, and holds up nothing");
+        }
+        {
             // A grenade's debris: one of three, at 0.55 of full (CGrenade::Explode).
             LogicWorld w;
             ActorWorld actors;

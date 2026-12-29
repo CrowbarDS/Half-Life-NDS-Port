@@ -593,7 +593,9 @@ Milestone 11, "levels of detail".
   and falling with its spin, from 30% of its pitch standing to all of it
   at speed and as loud as it is fast, until it stands still; the announcer
   and the scripted lines of scientists and guards (from the game's
-  sentences.txt), read off the card as they are spoken --
+  sentences.txt), and the suit's (how badly you are hurt, how much power
+  it has as you take a battery: the last lines of a map that has one,
+  `LevelHeader::powerLines`), read off the card as they are spoken --
   three lines at once, each speaker with one voice as each of the game's
   entities has its own voice channel, so a panel's "access denied" said
   beside someone talking leaves them to finish (a panel says its group's

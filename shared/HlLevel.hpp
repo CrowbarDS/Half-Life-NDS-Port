@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 157;
+    inline constexpr std::uint16_t kLevelVersion = 158;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -274,7 +274,8 @@ namespace hldata
     /// before would refuse: only a map that has them says so,
     /// kLevelFarCellReader. 157: Decay's wall units that move, and its still
     /// models that hang (PosePart), which a build before holds still, on the
-    /// floor.)
+    /// floor. 158: what the suit says of a battery, after a map's other
+    /// lines (LevelHeader::powerLines): a build before says nothing.)
     inline constexpr std::uint16_t kLevelMinReader = 150;
     /// The least reader of a map with a LogicKind::HudIcon (the converter
     /// writes it as the map's own minReader).
@@ -395,6 +396,10 @@ namespace hldata
         std::uint32_t count;  ///< records
     };
 
+    /// The lines the suit has for its power (sentences.txt's HEV_0P to
+    /// HEV_19P): one for each five in a hundred.
+    inline constexpr int kSuitPowerLines = 20;
+
     struct LevelHeader
     {
         char magic[4];
@@ -430,7 +435,11 @@ namespace hldata
         /// (source/game/Families.hpp). 0 in a file cooked before 72: every
         /// family is loaded.
         std::uint8_t families;
-        std::uint8_t pad[3];
+        std::uint8_t pad;
+        /// What the suit says as a battery charges it (kSuitPowerLines of
+        /// them, in a row): one more than the first's index in Sentences; 0
+        /// in a map with no battery to take, or cooked before 158.
+        std::uint16_t powerLines;
         /// The fogs of the map's liquids, as the eye in one sees it (a
         /// leaf's kLeafFog slot, 1..3, is which): kLiquidFog* words, 0 for
         /// none. (0 in a map cooked before they were kept: a dimmer view.)

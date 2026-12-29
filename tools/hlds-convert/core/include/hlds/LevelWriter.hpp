@@ -85,6 +85,7 @@ namespace hlds
         std::vector<hldata::LogicSound> logicSounds;
         std::vector<hldata::SentenceRecord> sentences;
         std::vector<hldata::SentenceWord> sentenceWords;
+        std::uint16_t powerLines = 0; ///< LevelHeader::powerLines
         std::vector<hldata::RoomRecord> rooms;
         std::vector<std::uint16_t> speech;
         std::vector<hldata::MessageRecord> messages;

@@ -481,7 +481,12 @@ namespace hldata
         kSuitHlth2, ///< health critical
         kSuitHlth3, ///< near death
         kSuitLongJump, ///< the long jump module taken
-        kSuitLines
+        kSuitLines,
+        /// How much power it has, as a battery charges it (HEV_0P): the
+        /// first of kSuitPowerLines. Not among a map's first sentences: only
+        /// a map with a battery has them, after its others
+        /// (LevelHeader::powerLines).
+        kSuitPower0 = kSuitLines
     };
     /// The sentences.txt names, by SuitLine.
     inline constexpr const char *kSuitLineNames[kSuitLines] = {
@@ -645,6 +650,10 @@ namespace hldata
         /// On a rope: the keys for it.
         Unsaved<RopeKeys> rope;
 #endif
+        /// How long before each of the suit's power lines (kSuitPower0) may
+        /// be said again. (Last, so that all the hot code reads stays where
+        /// it was.)
+        Unsaved<std::array<std::uint16_t, kSuitPowerLines>> powerMs;
     };
 
     /// Whether the player is in the air, for the controls' crouch jump
@@ -696,6 +705,27 @@ namespace hldata
                 continue;
             slot = static_cast<std::int8_t>(line);
             suit.againMs[line] = againMs;
+            return;
+        }
+    }
+
+    /// The suit is to say how much power it has, as the game's battery has
+    /// it do: to the nearest five in a hundred, and none of them twice in
+    /// thirty seconds.
+    inline void suitPowerUpdate(PlayerState &player)
+    {
+        const int power = player.inv.armor + (player.armorTenths >= 5 ? 1 : 0);
+        int line = static_cast<int>(static_cast<unsigned>(power < 0 ? 0 : power) / 5u);
+        line = line > kSuitPowerLines ? kSuitPowerLines - 1 : line > 0 ? line - 1 : 0;
+        SuitVoice &suit = player.suit;
+        if (!(player.inv.have & 1) || suit.silent || suitNoHev(player) || player.powerMs.value[line] > 0)
+            return;
+        for (std::int8_t &slot : suit.queue)
+        {
+            if (slot >= 0)
+                continue;
+            slot = static_cast<std::int8_t>(kSuitPower0 + line);
+            player.powerMs.value[line] = 30000;
             return;
         }
     }

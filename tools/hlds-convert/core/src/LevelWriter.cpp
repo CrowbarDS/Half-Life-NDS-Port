@@ -164,6 +164,7 @@ namespace hlds
         for (int k = 0; k < kLiquidFogs; ++k)
             header.liquidFogs[k] = level.liquidFogs[k];
         header.families = static_cast<std::uint8_t>(familiesOfActors(level.actors) | level.visitorFamilies);
+        header.powerLines = level.powerLines;
         header.crc32 = crc32(out.data() + sizeof(LevelHeader),
                              static_cast<std::uint32_t>(out.size() - sizeof(LevelHeader)));
         std::memcpy(out.data(), &header, sizeof(header));

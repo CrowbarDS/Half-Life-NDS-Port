@@ -1415,7 +1415,12 @@ namespace hldata
             case ItemKind::Battery:
                 // Armour is the suit's: without one a battery is left lying
                 // (as it is by They Hunger's with no HEV in it).
-                return (inv.have & kHaveSuit) != 0 && !suitNoHev(player) && add(inv.armor, skill.battery, 100);
+                if ((inv.have & kHaveSuit) == 0 || suitNoHev(player) || !add(inv.armor, skill.battery, 100))
+                    return false;
+#if !defined(HLDS_CHILD) || HLDS_WITH(DECAY)
+                suitPowerUpdate(player);
+#endif
+                return true;
             case ItemKind::Grenades:
                 if (!add(inv.grenades, 5, 10))
                     return false;
@@ -5409,32 +5414,46 @@ namespace hldata
 
     namespace detail
     {
+        /// The sentence of the map's that `line` of the suit's is: -1 for a
+        /// power line in a map that has none (one with no battery, or cooked
+        /// before it had them).
+        inline int suitLineOf(const LogicWorld &w, int line)
+        {
+            if (line < kSuitPower0)
+                return line;
+            const int first = w.level != nullptr && w.level->header != nullptr ? w.level->header->powerLines : 0;
+            return first != 0 ? first - 1 + line - kSuitPower0 : -1;
+        }
+
         /// CheckSuitUpdate: the suit's next line, once the last has had its
         /// three and a half seconds (SUITUPDATETIME). The lines are the map's
-        /// first sentences (SuitLine).
+        /// first sentences (SuitLine), but for its power's (suitLineOf).
         inline void suitTick(LogicWorld &w, PlayerState &player, int ms)
         {
             SuitVoice &suit = player.suit;
             for (std::int32_t &again : suit.againMs)
                 again = again > ms ? again - ms : 0;
+            for (std::uint16_t &again : player.powerMs.value)
+                again = static_cast<std::uint16_t>(again > ms ? again - ms : 0);
             if (suit.waitMs > 0)
                 suit.waitMs -= ms;
             if (suit.waitMs > 0 || suit.queue[0] < 0 || player.health <= 0)
                 return;
+            const int sentence = suitLineOf(w, suit.queue[0]);
             // (At the game's suitvolume, a quarter of full; half the time a
             // little higher, 98 to 104: EMIT_SOUND_SUIT. The chance is the
             // logic's, looked at and not drawn: what the logic does next
             // stays as it would have been.)
-            if (w.heard != nullptr)
+            if (sentence >= 0 && w.heard != nullptr)
             {
                 const std::uint32_t roll = (w.effectSeed + static_cast<std::uint32_t>(suit.queue[0])) * 2654435761u >> 8;
-                w.heard->add(static_cast<std::uint16_t>(suit.queue[0]), nullptr, 32, kRadiusEverywhere,
+                w.heard->add(static_cast<std::uint16_t>(sentence), nullptr, 32, kRadiusEverywhere,
                              kSoundSentence | kSoundOwn, (roll & 1) ? 98 + static_cast<int>((roll >> 1) % 7) : 100);
             }
             for (int i = 0; i < 3; ++i)
                 suit.queue[i] = suit.queue[i + 1];
             suit.queue[3] = -1;
-            suit.waitMs = 3500;
+            suit.waitMs = sentence >= 0 ? 3500 : 0;
         }
 
         /// The player in pieces (GibMonster: CGib::SpawnRandomGibs from
@@ -5674,7 +5693,11 @@ namespace hldata
         {
             // (Each part timed in a build that measures it: HlProfileParts.hpp.)
             HL_LOGIC_PART(Hazards);
+#if !defined(HLDS_CHILD) || HLDS_WITH(DECAY)
+            // (Never in a match, which is all another console sent the game
+            // plays: SuitVoice::silent.)
             detail::suitTick(w, player, ms);
+#endif
             if (player.gib.value != 0)
                 detail::playerGibs(w, player);
 #if HLDS_WITH(DECAY)

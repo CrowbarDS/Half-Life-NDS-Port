@@ -218,23 +218,28 @@ namespace hlds
     } // namespace
 
         /// The sounds that are only words of what the people say (the talk
-    /// table after the soldiers' in Section::Speech): the same in every
+    /// table after the soldiers' in Section::Speech), and of what the suit
+    /// says of its power (LevelHeader::powerLines): the same in every
     /// map that has them, so kept once, in the common archive, which a
     /// word not in the map's own is read from.
     void talkWords(const hldata::LevelView &view, std::vector<char> &word)
     {
         word.assign(view.soundCount + 1, 0);
         const std::uint32_t start = view.talkAt + hldata::talkHeading(static_cast<int>(view.talkVoices));
-        for (std::uint32_t i = start; i < view.speechCount; ++i)
+        const auto line = [&](std::uint32_t index)
         {
-            const hldata::SentenceRecord &sentence = view.sentences[view.speech[i]];
+            const hldata::SentenceRecord &sentence = view.sentences[index];
             for (int w = 0; w < sentence.wordCount; ++w)
             {
                 const std::uint32_t sound = view.sentenceWords[sentence.firstWord + w].sound;
                 if (sound < view.soundCount)
                     word[sound] = 1;
             }
-        }
+        };
+        for (std::uint32_t i = start; i < view.speechCount; ++i)
+            line(view.speech[i]);
+        for (int n = 0; view.header->powerLines != 0 && n < hldata::kSuitPowerLines; ++n)
+            line(view.header->powerLines - 1u + static_cast<std::uint32_t>(n));
     }
 
 

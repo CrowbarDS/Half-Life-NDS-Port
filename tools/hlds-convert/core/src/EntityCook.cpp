@@ -8632,6 +8632,36 @@ namespace hlds
             out.speech.insert(out.speech.end(), ownLines.begin(), ownLines.end());
             out.speech.push_back(static_cast<std::uint16_t>(ownLines.size() / kOwnLineWords));
         }
+        // What the suit says of its power, where there is a battery to take,
+        // lying about or in a crate: after every other line, so that theirs
+        // are the numbers they were. (Never in a match, where the suit is
+        // silent; Decay's missions have a match's places to come in at.)
+        const bool battery = std::any_of(out.actors.begin(), out.actors.end(),
+                                         [](const ActorRecord &actor)
+                                         {
+                                             return actor.kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                                                    (actor.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Battery);
+                                         });
+        if (battery && book != nullptr && (activeGame == kGameDecay || !isMultiplayerMap(entities)))
+        {
+            const std::size_t first = out.sentences.size(), firstWord = out.sentenceWords.size();
+            for (int n = 0; n < kSuitPowerLines; ++n)
+            {
+                const Sentence *line = book->find("HEV_" + std::to_string(n) + "P");
+                if (line != nullptr && line->words.size() <= 255)
+                    addLine(line);
+            }
+            // (All of them or none; and none of a game whose suit has no
+            // words for it, as Blue Shift's.)
+            if (out.sentences.size() - first == kSuitPowerLines && out.sentenceWords.size() > firstWord &&
+                first < 0xFFFF)
+                out.powerLines = static_cast<std::uint16_t>(first + 1);
+            else
+            {
+                out.sentences.resize(first);
+                out.sentenceWords.resize(firstWord);
+            }
+        }
         for (int c = 0; c < commonCount; ++c)
         {
             if (!soundUsed[c] && !soundLazy[c])

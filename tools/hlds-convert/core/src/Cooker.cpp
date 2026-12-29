@@ -2306,6 +2306,7 @@ namespace hlds
             level.logicSounds = std::move(logic.logicSounds);
             level.sentences = std::move(logic.sentences);
             level.sentenceWords = std::move(logic.sentenceWords);
+            level.powerLines = logic.powerLines;
             level.rooms = std::move(logic.rooms);
             level.speech = std::move(logic.speech);
             level.messages = std::move(logic.messages);

@@ -63,6 +63,7 @@ namespace hlds
         std::vector<bool> spriteLights;
         std::vector<hldata::SentenceRecord> sentences;
         std::vector<hldata::SentenceWord> sentenceWords;
+        std::uint16_t powerLines = 0; ///< LevelHeader::powerLines
         std::vector<hldata::RoomRecord> rooms;
         /// What soldiers call out, if the map has any: kSpeechGroups *
         /// kSpeechLines indices into `sentences` (0xFFFF: none).

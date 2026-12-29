@@ -592,6 +592,8 @@ namespace hldata
                 i + sentences[i].kin >= sentenceCount)
                 return LevelError::BadIndex;
         }
+        if (header->powerLines != 0 && header->powerLines - 1u + kSuitPowerLines > sentenceCount)
+            return LevelError::BadIndex;
         for (std::uint32_t i = 0; i < sentenceWordCount; ++i)
         {
             if (sentenceWords[i].sound >= soundCount)
