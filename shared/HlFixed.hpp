@@ -117,6 +117,16 @@ extern "C" std::uint32_t hlHwSqrt64(std::uint64_t value) __attribute__((const));
 #define HL_COLD_FAMILY
 #endif
 #endif
+// HL_SMALL: a function made as small as it can be in the Download Play child,
+// whose size decides which maps fit a DS sent the game (HlGuest.hpp), and as
+// any other is elsewhere: what runs once a frame at the most, or for a panel.
+#ifndef HL_SMALL
+#ifdef HLDS_CHILD
+#define HL_SMALL __attribute__((noinline, optimize("Os"))) HL_COLD_CODE
+#else
+#define HL_SMALL
+#endif
+#endif
 
 namespace hldata
 {

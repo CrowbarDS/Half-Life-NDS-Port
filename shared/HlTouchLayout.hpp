@@ -146,6 +146,8 @@ namespace hldata
         }
         if (mirrored)
         {
+            // (Not unrolled: ten of it, for nothing, 400 bytes.)
+#pragma GCC unroll 1
             for (TouchRect *r : {&at.menu, &at.use, &at.reload, &at.pad, &at.jump, &at.lamp, &at.duck, &at.spray, &at.walk, &at.longJump})
                 r->x = static_cast<std::int16_t>(kTouchWidth - r->x - r->w);
         }

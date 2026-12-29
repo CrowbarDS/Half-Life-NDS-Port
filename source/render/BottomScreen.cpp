@@ -19,6 +19,12 @@
 #include <cstdlib>
 #include <cstring>
 
+// (The child is short of memory (HlGuest.hpp), and nothing here is drawn but
+// when it changes: made small. After what is included, which others share.)
+#ifdef HLDS_CHILD
+#pragma GCC optimize("Os")
+#endif
+
 // A match's own screens -- its scores, its vote, its end -- are in the
 // match overlay (build.py's OVERLAYS): reached through drawScores' gate, and
 // main.cpp's endScreens. The overlay keeps nothing from one frame to the

@@ -55,6 +55,12 @@
 #include "net/NetLink.hpp"
 #endif
 
+// (The child is short of memory (HlGuest.hpp), and nothing here is drawn but
+// when it changes: made small. After what is included, which others share.)
+#ifdef HLDS_CHILD
+#pragma GCC optimize("Os")
+#endif
+
 // The front end's own (the title, multiplayer, the lobby): in its overlay,
 // HL_OVL_CODE(front), each reached through a gate of the same name that
 // reads the overlay in -- a halt naming it if a map holds its memory.
