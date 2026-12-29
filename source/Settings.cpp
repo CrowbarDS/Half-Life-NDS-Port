@@ -112,11 +112,11 @@ void Settings::load()
         flashlight = data.flashlight != 0;
         hostAutoaim = data.hostAutoaim != 0;
         hostVoice = data.hostVoice;
+        useMarks = data.useMarks;
 #ifndef HLDS_CHILD
         hostIdleMinutes = data.hostIdleMinutes;
         hostJoin = data.hostJoin;
         seekPlayers = data.seekPlayers != 0;
-        useMarks = data.useMarks;
         lockOn = data.lockOn;
         lockWay = data.lockWay;
         halfLifePs2 = data.halfLifePs2 != 0;
@@ -178,8 +178,8 @@ void Settings::reset(int category)
         padTurns = first.padTurns;
         padLooks = first.padLooks;
         autoaim = first.autoaim;
-#ifndef HLDS_CHILD
         useMarks = first.useMarks;
+#ifndef HLDS_CHILD
         lockOn = first.lockOn;
         lockWay = first.lockWay;
 #endif
@@ -282,11 +282,11 @@ bool Settings::save() const
     data.flashlight = flashlight ? 1 : 0;
     data.hostAutoaim = hostAutoaim ? 1 : 0;
     data.hostVoice = hostVoice;
+    data.useMarks = useMarks;
 #ifndef HLDS_CHILD
     data.hostIdleMinutes = hostIdleMinutes;
     data.hostJoin = hostJoin;
     data.seekPlayers = seekPlayers;
-    data.useMarks = useMarks;
     data.lockOn = lockOn;
     data.lockWay = lockWay;
     data.halfLifePs2 = halfLifePs2 ? 1 : 0;

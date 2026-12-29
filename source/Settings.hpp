@@ -57,9 +57,9 @@ public:
     std::uint16_t keys[hldata::kActionCount] = {};
     /// The guns' aim bends towards a monster near it (EASY and MEDIUM).
     bool autoaim = false;
-#ifndef HLDS_CHILD
     /// The brackets round what USE would take, and Lock-On (hldata::kAid*).
     std::uint8_t useMarks = hldata::kAidUnchosen;
+#ifndef HLDS_CHILD
     std::uint8_t lockOn = hldata::kAidUnchosen;
     /// Where LOCK is (hldata::kLock*: the touch screen's column, its bar, a
     /// button only).

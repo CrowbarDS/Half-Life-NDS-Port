@@ -3771,8 +3771,9 @@ even with everything cut that can be: c2a1, c2a4e, c2a5e and c2a5f.
 
 Two aids of the PlayStation 2 version, in OPTIONS. Until they are chosen they
 are on in Decay and in Half-Life made from the disc, and off in the rest
-(`aidOn`, `HlSettings.hpp`). A console sent the game by Download Play has
-neither.
+(`aidOn`, `HlSettings.hpp`). A console sent the game by Download Play has the
+brackets, not Lock-On, and is told by the match's rules (`kRulePs2`) whether they
+are on until chosen (`Input::marksUse`).
 
 The brackets are round what a press of USE would take, asked of the same
 functions the press goes by (`useMark`, `HlAimMarks.hpp`), eight times a

@@ -1520,8 +1520,8 @@ namespace hlrt
                                     {Kind::Value, kTapUse, opt::RowTapUse},          {Kind::Value, kCrouchJump, opt::RowCrouchJump},
                                     {Kind::Value, kPadSide, opt::RowPadSide},        {Kind::Value, kPadUp, opt::RowPadUp},
                                     {Kind::Value, kAutoaim, opt::RowAutoaim},
-#ifndef HLDS_CHILD
                                     {Kind::Value, kUseMarks, opt::RowUseMarks},
+#ifndef HLDS_CHILD
                                     {Kind::Value, kLockOn, opt::RowLockOn},
                                     {Kind::Value, kLockWay, opt::RowLockWay},
 #endif
@@ -2311,8 +2311,8 @@ namespace hlrt
                 ui::putText(out, size, Input::pressureSeen() ? kFirmName[settings.firmPress % kFirmActions] : opt::FirmNotHere);
                 break;
             case kSprayWay: ui::putText(out, size, kSprayWayName[settings.sprayWay % kSprayWays]); break;
+            case kUseMarks: ui::putText(out, size, Input::marksUse() ? opt::On : opt::Off); break;
 #ifndef HLDS_CHILD
-            case kUseMarks: ui::putText(out, size, aidOn(settings.useMarks) ? opt::On : opt::Off); break;
             case kLockOn: ui::putText(out, size, aidOn(settings.lockOn) ? opt::On : opt::Off); break;
             case kLockWay: ui::putText(out, size, kLockWayName[settings.lockWay % kLockWays]); break;
 #endif
@@ -2381,8 +2381,8 @@ namespace hlrt
             case kTapUse: return opt::HelpTapUse.at;
             case kCrouchJump: return opt::HelpCrouchJump.at;
             case kSprayWay: return opt::HelpSprayWay.at;
-#ifndef HLDS_CHILD
             case kUseMarks: return opt::HelpUseMarks.at;
+#ifndef HLDS_CHILD
             case kLockOn: return opt::HelpLockOn.at;
             case kLockWay: return opt::HelpLockWay.at;
 #endif
@@ -2629,8 +2629,8 @@ namespace hlrt
                 return true;
             case kInvert: settings.invertPitch = !settings.invertPitch; return true;
             case kSprayWay: cycle(settings.sprayWay, kSprayWays); return true;
+            case kUseMarks: settings.useMarks = Input::marksUse() ? kAidOff : kAidOn; return true;
 #ifndef HLDS_CHILD
-            case kUseMarks: settings.useMarks = aidOn(settings.useMarks) ? kAidOff : kAidOn; return true;
             case kLockOn: settings.lockOn = aidOn(settings.lockOn) ? kAidOff : kAidOn; return true;
             case kLockWay: cycle(settings.lockWay, kLockWays); return true;
 #endif

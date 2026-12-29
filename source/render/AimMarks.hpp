@@ -25,7 +25,11 @@ namespace hlrt
         /// From the vertical blank: the sprites.
         void onVblank();
 
+#ifdef HLDS_CHILD
+        static constexpr int kSprites = 4; ///< (USE's alone: no Lock-On there)
+#else
         static constexpr int kSprites = 8;
+#endif
         static constexpr int kFirstSprite = 62; ///< after the glows' (GlowLayer: 54 + 8)
 
     private:

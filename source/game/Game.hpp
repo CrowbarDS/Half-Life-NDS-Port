@@ -28,9 +28,7 @@
 #include "HlLamp.hpp"
 #include "HlLightStyle.hpp"
 #include "HlMonsters.hpp"
-#ifndef HLDS_CHILD
 #include "HlAimMarks.hpp"
-#endif
 #include "HlTouchLayout.hpp"
 #if HLDS_WATCHES
 #include "HlNetWatch.hpp"
@@ -82,18 +80,22 @@ namespace hlrt
         /// AUTOAIM, the game's sv_aim): put here each frame from the
         /// settings, for the game to give its logic.
         bool autoaim = false;
-#ifndef HLDS_CHILD
         /// The brackets round what USE would take, and Lock-On (the
-        /// OPTIONS'), put here likewise; and the boxes they are round this
-        /// frame, in the world, for whoever draws them (AimMarks).
+        /// OPTIONS'; not on a console sent the game), put here likewise; and
+        /// the boxes they are round this frame, in the world, for whoever
+        /// draws them (AimMarks).
         bool useMarks = false;
+#ifndef HLDS_CHILD
         bool lockOn = false;
+#endif
         struct MarkBox
         {
             bool on = false;
             hldata::fx mins[3], maxs[3];
         };
-        MarkBox useBox, lockBox;
+        MarkBox useBox;
+#ifndef HLDS_CHILD
+        MarkBox lockBox;
 #endif
         /// The models of what the player's weapons throw and leave about, by
         /// the projectile's kind (a hand grenade, the launcher's, and
@@ -285,9 +287,9 @@ namespace hlrt
         hldata::WeaponState weapon_;
 #ifndef HLDS_CHILD
         hldata::LockOn lock_;     ///< whom Lock-On holds on to
+#endif
         hldata::UseMark mark_;    ///< what the brackets are round, and until it is looked for again
         std::int32_t markMs_ = 0;
-#endif
         /// The weapons' command seed (weaponsTick): one more each tick, as
         /// the game's engine counts its commands. (Not in a save.)
         std::uint32_t shotSeed_ = 0;

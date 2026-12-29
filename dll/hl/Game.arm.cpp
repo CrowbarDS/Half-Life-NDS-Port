@@ -1648,16 +1648,17 @@ namespace hlrt
             logic.noAutoaim.value = logic.matchAutoaim.value >= 0 ? logic.matchAutoaim.value == 0 : !autoaim;
             if (manning)
                 tankControl(logic, player.state, camera.yaw, camera.pitch, alive && input.attack, ms);
-#ifndef HLDS_CHILD
-            // Lock-On turns the view, and the shot of this frame with it.
             {
                 fx lockForward[3], lockRight[3], lockUp[3];
                 viewBasis(camera.yaw, static_cast<std::uint16_t>(camera.pitch), lockForward, lockRight, lockUp);
+#ifndef HLDS_CHILD
+                // Lock-On turns the view, and the shot of this frame with it.
                 lockTick(logic, player.state, lock_, lockOn && !manning && !frozen && logic.camera < 0, input.lockHeld, eye,
                          lockForward, lockRight, lockUp, camera.yaw, camera.pitch, ms);
                 lockBox.on = lock_.target >= 0;
                 if (lockBox.on)
                     targetBox(actors.states[lock_.target], lockBox.mins, lockBox.maxs);
+#endif
                 // What USE would take: looked for eight times a second, and
                 // where it is each frame. (Every record is gone over.)
                 markMs_ -= ms;
@@ -1673,7 +1674,6 @@ namespace hlrt
                 }
                 useBox.on = mark_.any() && useMarkBox(logic, mark_, useBox.mins, useBox.maxs);
             }
-#endif
             // Aimed where the player looks: the view without what the picture
             // alone adds (a kick, the lean). The game's kick is its client's,
             // and its rounds go straight on.

@@ -43,6 +43,9 @@ namespace hlrt
         /// ... or its column.
         static bool lockColumn();
 #endif
+        /// The brackets round what USE would take are drawn: as chosen, or as
+        /// the maps played are (kRulePs2: a console sent the game goes by it).
+        static bool marksUse();
         /// Where SPRAY is (kSpray*): as the player has it, or nowhere, on the
         /// PlayStation 2 version's maps.
         static std::uint8_t sprayWay();

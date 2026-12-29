@@ -3942,8 +3942,8 @@ int main(int argc, char *argv[])
 #endif
 #endif
                     hlrt::game.autoaim = settings.autoaim;
+                    hlrt::game.useMarks = hlrt::Input::marksUse();
 #ifndef HLDS_CHILD
-                    hlrt::game.useMarks = hldata::aidOn(settings.useMarks);
                     hlrt::game.lockOn = hlrt::Input::lockable();
 #endif
                     hlrt::game.frame(elapsed);

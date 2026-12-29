@@ -25,7 +25,7 @@ namespace hldata
     /// What a press of USE would take now, by someone looking along
     /// `forward` (Q12, unit); nothing for who has a train's controls or a
     /// gun's, which USE lets go of wherever they look.
-    inline UseMark useMark(LogicWorld &w, const PlayerState &player, const fx *forward)
+    HL_SMALL inline UseMark useMark(LogicWorld &w, const PlayerState &player, const fx *forward)
     {
         UseMark mark;
         if (player.health <= 0 || trainDriven(w) >= 0 || tankManned(w) >= 0)
@@ -56,7 +56,7 @@ namespace hldata
 
     /// The box `mark` is round, where it is now. False: gone, or the
     /// controls of a train that are all of it, with no place to mark.
-    inline bool useMarkBox(const LogicWorld &w, const UseMark &mark, fx *mins, fx *maxs)
+    HL_SMALL inline bool useMarkBox(const LogicWorld &w, const UseMark &mark, fx *mins, fx *maxs)
     {
         if (mark.person >= 0)
         {
@@ -116,6 +116,7 @@ namespace hldata
         return true;
     }
 
+#ifndef HLDS_CHILD
     // ------------------------------------------------------------- Lock-On
 
     /// How far from the middle of the view one is still taken (the sine of
@@ -202,4 +203,5 @@ namespace hldata
         yaw = static_cast<std::uint16_t>(yaw + turned(static_cast<std::int16_t>(toYaw - yaw)));
         pitch = static_cast<std::int16_t>(pitch + turned(toPitch - pitch));
     }
+#endif
 } // namespace hldata

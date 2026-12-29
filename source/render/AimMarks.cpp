@@ -1,7 +1,5 @@
 #include "global_header.hpp"
 
-#ifndef HLDS_CHILD
-
 #include "render/AimMarks.hpp"
 
 #include <cstring>
@@ -27,7 +25,7 @@ namespace hlrt
         constexpr int kLeast = 18, kOff = 3, kEdge = 2;
     } // namespace
 
-    void AimMarks::place(const Game::MarkBox &box, int first, int tile, int bank)
+    HL_SMALL void AimMarks::place(const Game::MarkBox &box, int first, int tile, int bank)
     {
         int left = 1 << 20, right = -(1 << 20), top = 1 << 20, bottom = -(1 << 20);
         bool ahead = false;
@@ -89,8 +87,10 @@ namespace hlrt
 #endif
         if (game.useBox.on)
             place(game.useBox, 0, HudDraw::kUseTile, HudDraw::kUseBank);
+#ifndef HLDS_CHILD
         if (game.lockBox.on)
             place(game.lockBox, 4, HudDraw::kLockTile, HudDraw::kLockBank);
+#endif
     }
 
     void AimMarks::publish(bool shown)
@@ -119,5 +119,3 @@ namespace hlrt
         }
     }
 } // namespace hlrt
-
-#endif

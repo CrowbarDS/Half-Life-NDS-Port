@@ -75,6 +75,11 @@ namespace hlrt
         }
     } // namespace
 
+    bool Input::marksUse()
+    {
+        return hldata::aidOn(settings.useMarks) || (settings.useMarks == hldata::kAidUnchosen && playsPs2());
+    }
+
     std::uint8_t Input::sprayWay() { return playsPs2() ? hldata::kSprayOff : settings.sprayWay; }
 
     HL_ARM void Input::poll(bool playing)

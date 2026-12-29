@@ -29,9 +29,7 @@ extern "C" {
 #include "Guard.hpp"
 #include "render/HudDraw.hpp"
 #include "render/GlowLayer.hpp"
-#ifndef HLDS_CHILD
 #include "render/AimMarks.hpp"
-#endif
 #include "render/WaterWobble.hpp"
 #include "render/Camera.hpp"
 #include "game/Think.hpp"
@@ -81,9 +79,7 @@ namespace
         // The display's sprites, as the frame before made them.
         hlrt::hudDraw.onVblank();
         hlrt::glowLayer.onVblank();
-#ifndef HLDS_CHILD
         hlrt::aimMarks.onVblank();
-#endif
         // ... and what of them a fade's quad lets through: with its picture.
         hlrt::screenFade.onVblank();
         hlrt::waterWobble.onVblank();
