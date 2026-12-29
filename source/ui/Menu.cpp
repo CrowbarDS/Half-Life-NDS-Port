@@ -3847,15 +3847,14 @@ namespace hlrt
     }
 
 #ifndef HLDS_CHILD
-    // (Online is a DSi's alone: in its memory.)
+    // (A DS plays online too: nothing of this may be in a DSi's own memory.)
     void Menu::admitFrame()
     {
         char name[kNetTextBytes];
         if (!netGame.knock(admitTicket_, name))
             return;
-        static TWL_DATA const char kLetIn[] = "LET %s IN?";
         char question[40];
-        std::snprintf(question, sizeof(question), kLetIn, name);
+        std::snprintf(question, sizeof(question), "LET %s IN?", name);
         sound.ui(kUiSoundPress);
         sheetAsk(kAskAdmit, question);
     }
