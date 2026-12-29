@@ -4941,7 +4941,43 @@ a card has one there already from before; the installer's window keeps its
 own in its cache folder): a texture or a sound shared by fifty maps is made
 once there and found again by the next run.
 
-**The installer** (`tools/hlds-convert/gui/`) asks which games to install
+**The hub** (`tools/hlds-convert/gui/Hub.cpp`) is the converter's window: a
+menu, and a page each for installing games, the card, who is online, help
+and settings. What decides anything is in `install/`, which knows nothing of
+Qt and is tested without it (`test_install`, `test_hub`).
+- *Installing* is the installer below, a child of the hub, made anew for each
+  use. The rest of the hub works while it converts; nothing else writes to a
+  card then.
+- *My card* reads each game's `manifest.bin` (`install/CardState.cpp`).
+  Whether a game's program is this version's is told by its bytes, not by the
+  manifest, which keeps the version that converted the maps. Updating it is
+  `put-rom`'s own code. Saved games are copied to the player's documents and
+  back (`install/SaveBackup.cpp`), without `wifi.ini`: it has the network's
+  key in it.
+- *Online* reads the relay's `status.json` every 30 s while the window is
+  shown. A room says its map as a hash, so a map of the player's own is named
+  only if it is in their game folder.
+- *New versions* (`gui/Updater.cpp`): GitHub's latest release, asked once a
+  day unless turned off, and nothing put in without a click. The file must
+  have the SHA-256 the release's `SHA256SUMS.txt` gives. That catches a
+  damaged download, not a release somebody else made: nothing is signed. The
+  Windows setup is run with no questions; an AppImage is written beside the
+  old one and renamed over it, under the old one's name. A package from a
+  distribution's own tools is left to them, with a link.
+- *Secure connections* are the system's: Windows' Schannel, macOS's own, and
+  on Linux the system's OpenSSL, which Qt opens as it runs. The packages'
+  scripts cannot see that need in the programs, so they name it themselves.
+  `hlds-convert-gui --version` says which was found, and CI wants one in every
+  package.
+
+**The Windows setup** (`tools/package/windows/hlds-convert.iss`, Inno Setup)
+goes into the player's own programs, so that neither it nor an update asks
+for an administrator. The uninstaller asks before it deletes what was
+converted or the settings, and keeps both if run silently. It does not touch
+a card or the backups. `check-setup.sh` installs it, installs it again over
+itself and uninstalls it, on each processor's CI.
+
+**The installer** (`tools/hlds-convert/gui/Installer.cpp`) asks which games to install
 after the console: Half-Life in its four parts, Blue Shift, Opposing Force
 (not for a DS), in any mix. An expansion needs Half-Life's `valve` folder
 beside it, for what it has not got of its own, but not Half-Life converted:
@@ -4999,11 +5035,11 @@ it makes the installer cook every map again.
 
 A run in progress is noted in the cache (`install.ini`: the games, their
 maps, the card, the console, the options), and the note goes once the run
-has finished. Started with one there, the installer says what it was, how
+has finished. With one there, the hub's first page says what it was, how
 far it got (the maps whose stamps this program would keep) and how much it
-holds on the computer, and offers to carry on (its pages filled in, up to
-Ready), to start over (the converted files deleted, a disc image's copy
-kept), or to decide later.
+holds on the computer, and offers to carry on (the installer's pages filled
+in, up to Ready) or to start over (the converted files deleted, a disc
+image's copy kept).
 
 `build/convert/hlds-testmap <folder>` writes a small synthetic map -- one room
 with a door, a button, a lift and one brush of each drawing class -- that can
