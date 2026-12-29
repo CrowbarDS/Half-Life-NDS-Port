@@ -526,9 +526,17 @@ Milestone 11, "levels of detail".
   whole, and one that has gained a field does not build until its count
   is corrected (`shared/HlFields.hpp`), so a new field cannot be left out
   of a save by forgetting; and nothing is read that is not shown first to
-  be this build's own writing of this cooked map (a fingerprint of the
-  layout, the map's checksum and counts, the exact length, under the
-  file's own checksum). The test that guards it (`test_savestate`) plays a
+  be a writing this build knows, of this map (a fingerprint of the
+  layout, the map's counts, the exact length, under the file's own
+  checksum). The map may have been converted again since: a conversion
+  keeps its doors, its people and the rest in their order, so the state is
+  laid over it all the same. Only what points into what a conversion makes
+  is the new map's own or let go (`settleConverted`: where a door's
+  collision begins, models, clips, names; the marks and effects there
+  were), and the monsters think afresh. If the counts differ, as when a
+  newer converter adds a brush to the map, the map begins again round the
+  player, and the game says so. A console sent the game takes only the
+  very map its host has. The test that guards it (`test_savestate`) plays a
   real map for a while with things made to happen, saves, lays the save
   over the same map begun afresh, plays both on, and requires them equal
   to the byte: all 95 maps of the campaign pass it. **The maps left on
@@ -540,8 +548,8 @@ Milestone 11, "levels of detail".
   map begun afresh: the door opened is open, the monster killed lies where
   it fell, the charger is as drained as it was, who went along with the
   player is not there twice. Twelve maps and 640 KB are kept, the oldest
-  left let go first; a map cooked again since, or let go, is come back to
-  with only what is broken, killed and picked up there (the saves'
+  left let go first; a map let go, or whose counts are no longer those, is
+  come back to with only what is broken, killed and picked up there (the saves'
   per-map bits). A save holds them too, copied in after the rest (save
   version 9; the one made coming into a map only names the folder), and
   loading one puts the folder back as it was. What a save does not hold:

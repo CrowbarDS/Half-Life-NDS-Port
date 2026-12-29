@@ -829,10 +829,12 @@ namespace hlrt
         const std::size_t minds = length != 0 && size - at >= length + own
                                       ? size - at - length - own
                                       : 0;
-        // (A block that is not this build's is left: they think afresh.)
+        // (A block that is not this build's is left, and one of the map as
+        // it was converted before: they think afresh.)
+        bool sameMap = true;
         if (length == 0 || size - at < length + own ||
             (framed && std::memcmp(have.magic, kConsoleMagic, sizeof(have.magic)) != 0) ||
-            !layMapState(bytes + at, length, logic, player.state, level.view.header->crc32))
+            !layMapState(bytes + at, length, logic, player.state, level.view.header->crc32, &sameMap))
             return false;
 #if HLDS_WITH(DECAY)
         laidDigest = stateDigest();
@@ -862,7 +864,7 @@ namespace hlrt
         playMs_ = kept.playMs;
         std::memcpy(chapter_, kept.chapter, sizeof(chapter_));
         chapter_[sizeof(chapter_) - 1] = 0;
-        if (minds != 0)
+        if (minds != 0 && sameMap)
             hldata::aiLayState(bytes + at, minds, actors);
         came_ = came;
         afterLay();
@@ -986,9 +988,10 @@ namespace hlrt
         // them goes nowhere.)
         PlayerState left = player.state;
         storedMinds = false;
-        if (!layMapStateStream(in, logic, left, level.view.header->crc32))
+        bool sameMap = true;
+        if (!layMapStateStream(in, logic, left, level.view.header->crc32, &sameMap))
             return false;
-        storedMinds = aiLayStream(in, actors);
+        storedMinds = sameMap && aiLayStream(in, actors);
         // Those who went along, and came into the map after: not here.
         runSendAway(actors, sentAway, landed);
         afterLay();

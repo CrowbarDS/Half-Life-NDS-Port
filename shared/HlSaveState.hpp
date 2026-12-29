@@ -6,9 +6,11 @@
 //
 // It is laid over a map that has just been started afresh: the map's own
 // data (what the level file holds) is never in a save, only what has
-// changed since it began. So a save is of one cooked map exactly -- its
-// checksum and its counts are in the state's heading, and laid over any
-// other it is refused.
+// changed since it began. So a save is of one map: how many of everything
+// it has is in the state's heading, and laid over any other it is refused.
+// The same map converted again keeps its doors, its people and the rest in
+// their order, so a state of it is laid over all the same, less the little
+// that points into what a conversion makes (detail::settleConverted).
 //
 // Written with yas, a field at a time, and not as the structures lie in
 // memory: a pointer is never written (a field is, only by its type), the
@@ -21,8 +23,8 @@
 // yas says a bad archive by throwing, and the console is built without
 // exceptions: so nothing is read that has not first been shown to be this
 // build's own writing -- the heading's fingerprint of every structure's
-// layout, the map's checksum and counts, and the exact length all that
-// implies. (And the save it lies in is checksummed whole: HlSave.hpp.)
+// layout, the map's counts, and the exact length all that implies. (And the
+// save it lies in is checksummed whole: HlSave.hpp.)
 //
 // std-only and inline: the host tests run it (test_savestate).
 
@@ -451,6 +453,7 @@ namespace hldata
         static_assert(sizeof(StateHeading) == 40);
 
         inline void afterMapLay(LogicWorld &w); // (below)
+        inline void afterLay(LogicWorld &w, const StateHeading &have, std::uint32_t level, bool *same);
 
         inline StateHeading stateHeading(LogicWorld &w, PlayerState &player, std::uint32_t level,
                                          int age = kStateNow)
@@ -526,14 +529,22 @@ namespace hldata
         return bytes;
     }
 
+    /// Whether a state with heading `have` is of the map cooked as `level`
+    /// itself, and not of that map as it was converted before.
+    inline bool mapStateSame(const detail::StateHeading &have, std::uint32_t level) { return have.level == level; }
+
     /// Which way a state with heading `have` can be laid over the map `w`
-    /// is of, of this cooked map: 1 as this build writes it, 2 as save
+    /// is of, whichever conversion of it (a console sent the game: this one
+    /// alone, the host's): 1 as this build writes it, 2 as save
     /// version 12 did, 3 as before the doors' places were kept, 4 as save
     /// version 6 did (detail::kState*); 5 to 8 as those, with the fewer spare
     /// places of before version 12 (detail::spareFewer); 0 not at all.
     inline int mapStateFormatOf(const detail::StateHeading &have, LogicWorld &w, PlayerState &player,
                                 std::uint32_t level)
     {
+#ifndef HLDS_CHILD
+        level = have.level;
+#endif
         const int fewer = detail::spareFewer(w);
         for (int less = 0; less < 2 && (less == 0 || fewer != 0); ++less)
         {
@@ -583,9 +594,10 @@ namespace hldata
 
     /// The state laid over the map, which has just been begun afresh. False
     /// (and nothing touched) if it does not fit. Afterwards every actor's
-    /// box is where the actor is.
+    /// box is where the actor is. `same`: whether it was of this conversion
+    /// of the map (what the monsters think is of use only then).
     inline bool layMapState(const std::uint8_t *bytes, std::size_t size, LogicWorld &w, PlayerState &player,
-                            std::uint32_t level)
+                            std::uint32_t level, bool *same = nullptr)
     {
         const int format = mapStateFormat(bytes, size, w, player, level);
         if (format == 0)
@@ -595,7 +607,9 @@ namespace hldata
             const detail::FewerActors scope(w, detail::formatFewer(w, format));
             detail::mapState(in, w, player, detail::formatAge(format));
         }
-        detail::afterMapLay(w);
+        detail::StateHeading have;
+        std::memcpy(&have, bytes, sizeof(have));
+        detail::afterLay(w, have, level, same);
         return true;
     }
 
@@ -615,7 +629,8 @@ namespace hldata
     /// way -- the map is then not as it was, nor as it should be, and is to
     /// be begun afresh. (Whoever wrote it checked it whole first: a card
     /// that fails half way is all that is left.)
-    inline bool layMapStateStream(detail::StreamIn &in, LogicWorld &w, PlayerState &player, std::uint32_t level)
+    inline bool layMapStateStream(detail::StreamIn &in, LogicWorld &w, PlayerState &player, std::uint32_t level,
+                                  bool *same = nullptr)
     {
         detail::StateHeading have;
         in.get(&have, sizeof(have));
@@ -630,12 +645,102 @@ namespace hldata
         }
         if (!in.ok)
             return false;
-        detail::afterMapLay(w);
+        detail::afterLay(w, have, level, same);
         return true;
     }
 
     namespace detail
     {
+        /// A state laid over another conversion of its map than it was made
+        /// on. What it says of the map's things stands, as they are numbered
+        /// alike; but not what points into the rest -- where a brush's
+        /// collision begins, a picture, a model, a clip, a name -- which may
+        /// be elsewhere now. The map's own again, or let go.
+        HL_COLD void settleConverted(LogicWorld &w)
+        {
+            const Model *models = w.models.value;
+            for (int i = 0; i < w.brushCount && models != nullptr && w.movers != nullptr; ++i)
+            {
+                const Model &model = models[w.brushes[i].model];
+                w.movers[i].standing.root = model.clipStanding;
+                w.movers[i].crouched.root = model.clipCrouched;
+            }
+            for (int i = 0; i < w.recordCount; ++i)
+            {
+                if (w.states[i].target >= w.nameCount)
+                    w.states[i].target = 0;
+            }
+            for (LogicEvent &event : w.events)
+            {
+                if (event.target >= w.nameCount || event.killTarget >= w.nameCount)
+                    event.active = false;
+            }
+            w.shownCount = 0;
+            w.marksDueMs = w.linksDueMs = 0; // (looked at again at once)
+            if (w.actors == nullptr)
+                return;
+            ActorWorld &a = *w.actors;
+            if (w.level != nullptr)
+                gibModelsFind(a, w.level->modelRefs, static_cast<int>(w.level->modelRefCount));
+            for (Projectile &shot : a.shots)
+            {
+                if (shot.sprite != 0xFFFF && shot.sprite >= w.spriteCount)
+                    shot.active = false;
+            }
+            for (Effect &effect : a.effects)
+                effect = Effect();
+            for (Gib &gib : a.gibs)
+                gib = Gib();
+            for (Piece &piece : a.pieces)
+                piece = Piece();
+            for (Decal &decal : a.decals) // (the map's own come back)
+                decal = Decal();
+            for (std::int16_t &record : a.decalRecord)
+                record = 0;
+            for (int i = 0; i < a.count; ++i)
+            {
+                ActorState &s = a.states[i];
+                const ActorRecord *record = i < a.recordCount ? &a.records[i] : nullptr;
+                if (s.model >= a.modelCount)
+                {
+                    if (record == nullptr)
+                        s.active = false;
+                    s.model = record != nullptr ? record->model : 0;
+                }
+                if (s.name >= w.nameCount)
+                    s.name = record != nullptr ? record->name : 0;
+                if (s.fires >= w.nameCount)
+                    s.fires = 0;
+                if (s.goalNode >= a.nodeCount)
+                    s.goalNode = -1;
+                if (s.fromNode >= a.nodeCount)
+                    s.fromNode = -1;
+                const ModelView *model = s.model < a.modelCount ? &a.models[s.model] : nullptr;
+                const int clips = model != nullptr && model->header != nullptr ? model->header->clipCount : 0;
+                if (s.restClip >= clips)
+                    s.restClip = -1;
+                if (s.clip >= clips)
+                    s.clip = s.restClip;
+                if (s.quickClip > clips)
+                    s.quickClip = 0;
+                if (s.clip >= 0 && (s.frame >> 8) >= static_cast<std::uint32_t>(model->clips[s.clip].frameCount))
+                    s.frame = s.lastFrame = 0;
+            }
+        }
+
+        /// ... and what follows any of them.
+        inline void afterLay(LogicWorld &w, const StateHeading &have, std::uint32_t level, bool *same)
+        {
+            const bool itself = mapStateSame(have, level);
+#ifndef HLDS_CHILD
+            if (!itself)
+                settleConverted(w);
+#endif
+            if (same != nullptr)
+                *same = itself;
+            afterMapLay(w);
+        }
+
         /// What follows a map's state laid back: what is worked out from it.
         inline void afterMapLay(LogicWorld &w)
         {

@@ -132,7 +132,7 @@ namespace hlrt::SaveGame::work
         return stored && shut;
     }
 
-    int arriveMap(const std::string &name, std::uint32_t level)
+    int arriveMap(const std::string &name, std::uint32_t)
     {
         if (!global.hasFat)
             return 0;
@@ -143,7 +143,7 @@ namespace hlrt::SaveGame::work
             return 0;
         const hldata::RunEntry entry = run.entries[k];
         int laid = 0;
-        if (hldata::runCheck(card, entry, level, scratch))
+        if (hldata::runCheck(card, entry, scratch))
         {
             hldata::runLay(card, entry, scratch, piece,
                            [&](hldata::detail::StreamIn &in)

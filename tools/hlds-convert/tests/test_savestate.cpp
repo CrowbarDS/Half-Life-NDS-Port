@@ -235,8 +235,6 @@ namespace
         std::vector<std::uint8_t> saved = takeMapState(a->logic, a->player, level);
         check(!layMapState(saved.data(), saved.size(), other->logic, other->player, other->view.header->crc32),
               "a state is not laid over another map");
-        check(!layMapState(saved.data(), saved.size(), a->logic, a->player, level ^ 1),
-              "... nor over the same map cooked otherwise");
         check(!layMapState(saved.data(), saved.size() - 1, a->logic, a->player, level) &&
                   !layMapState(saved.data(), 10, a->logic, a->player, level),
               "... nor if it is not all there");
@@ -360,6 +358,103 @@ namespace
                   begun->brushStates[brush].pos[2] == played->brushStates[brush].pos[2] &&
                   takeMapState(begun->logic, begun->player, level) == takeMapState(played->logic, played->player, level),
               "... and played on, both go the same");
+    }
+
+    /// A state of a map as it was converted before, with other numbers for
+    /// all that a conversion makes: laid over the map all the same, every
+    /// thing as it was left, and nothing in it pointing past what there is.
+    void convertedAgain(Game &played, Game &begun, const std::string &what)
+    {
+        const std::uint32_t level = begun.view.header->crc32;
+        std::vector<MoverHull> hulls(begun.logic.movers, begun.logic.movers + begun.logic.brushCount);
+        std::vector<BrushState> brushes(played.logic.brushStates, played.logic.brushStates + played.logic.brushCount);
+        for (int i = 0; i < played.logic.brushCount; ++i)
+            played.logic.movers[i].standing.root = played.logic.movers[i].crouched.root = 30000 + i;
+        ActorWorld &a = played.actors;
+        a.humanGibs = a.alienGibs = 900;
+        a.effects[0].kind = 1;
+        a.effects[0].sprite = 900;
+        a.shots[0].active = true;
+        a.shots[0].sprite = 900;
+        a.gibs[0].active = true;
+        a.gibs[0].model = 900;
+        a.pieces[0].kind = 1;
+        a.pieces[0].texture = 900;
+        a.decals[0].active = true;
+        a.decals[0].picture = 200;
+        played.logic.events[0] = LogicEvent{};
+        played.logic.events[0].active = true;
+        played.logic.events[0].target = 60000;
+        for (int i = 0; i < a.count; ++i)
+        {
+            a.states[i].clip = a.states[i].restClip = 9000;
+            a.states[i].goalNode = a.states[i].fromNode = 9000;
+            a.states[i].fires = 60000;
+            if (i % 2 != 0)
+                a.states[i].model = 900;
+        }
+        const std::vector<std::uint8_t> saved = takeMapState(played.logic, played.player, level ^ 1);
+        bool same = true;
+        check(layMapState(saved.data(), saved.size(), begun.logic, begun.player, level, &same) && !same,
+              (what + ": a state of the map as converted before is laid over it").c_str());
+        bool stands = true, hull = true;
+        for (int i = 0; i < begun.logic.brushCount; ++i)
+        {
+            const LogicRecord *record =
+                begun.view.brushes[i].logic != kNoLogic ? &begun.view.logic[begun.view.brushes[i].logic] : nullptr;
+            // (A train is turned as its map has it.)
+            stands = stands && ((record != nullptr && record->kind == static_cast<std::uint8_t>(LogicKind::Train)) ||
+                                std::equal(brushes[i].pos, brushes[i].pos + 3, begun.logic.brushStates[i].pos));
+            const bool box = record != nullptr && record->kind == static_cast<std::uint8_t>(LogicKind::Pushable);
+            hull = hull && (box || (begun.logic.movers[i].standing.root == hulls[i].standing.root &&
+                                    begun.logic.movers[i].crouched.root == hulls[i].crouched.root));
+        }
+        check(stands, (what + ": ... its doors where they were").c_str());
+        check(hull, (what + ": ... met by the collision they have now").c_str());
+        const ActorWorld &b = begun.actors;
+        bool within = b.humanGibs < b.modelCount && b.alienGibs < b.modelCount && b.effects[0].kind == 0 &&
+                      !b.shots[0].active && !b.gibs[0].active && b.pieces[0].kind == 0 && !begun.logic.events[0].active;
+        for (const Decal &decal : b.decals)
+            within = within && !decal.active;
+        for (int i = 0; i < b.count; ++i)
+        {
+            const ActorState &s = b.states[i];
+            const ModelView *model = s.model < b.modelCount ? &b.models[s.model] : nullptr;
+            const int clips = model != nullptr && model->header != nullptr ? model->header->clipCount : 0;
+            within = within && s.clip < clips && s.restClip < clips && s.goalNode < b.nodeCount && s.fromNode < b.nodeCount &&
+                     s.fires < begun.logic.nameCount && (!s.active || model != nullptr);
+        }
+        check(within, (what + ": ... and nothing past what the map has").c_str());
+        for (int t = 0; t < 200; ++t)
+            begun.frame();
+        check(!takeMapState(begun.logic, begun.player, level).empty(), (what + ": ... and it plays on").c_str());
+    }
+
+    void testConvertedAgain()
+    {
+        Globals globalsA, globalsB;
+        BoxRoom made;
+        made.brushes.push_back(door());
+        std::unique_ptr<Game> played = room(made, &globalsA), begun = room(made, &globalsB);
+        check(played != nullptr && begun != nullptr, "the room cooks");
+        if (played == nullptr || begun == nullptr)
+            return;
+        logicUse(played->logic, played->player, played->recordOfKind(LogicKind::Door), -1, kUseToggle);
+        for (int t = 0; t < 15; ++t)
+            played->frame();
+        convertedAgain(*played, *begun, "a room");
+    }
+
+    void testConvertedAgain(const char *dir, const std::string &map)
+    {
+        Globals globalsA, globalsB;
+        std::unique_ptr<Game> played = load(dir, map, &globalsA), begun = load(dir, map, &globalsB);
+        if (played == nullptr || begun == nullptr)
+            return;
+        WeaponState weapon;
+        for (int t = 0; t < 200; ++t)
+            play(*played, t, weapon);
+        convertedAgain(*played, *begun, map);
     }
 
     /// The Arrival at the head of a save's state: as a save before version
@@ -590,6 +685,7 @@ namespace
 int main()
 {
     testRooms();
+    testConvertedAgain();
     testOldArrival();
     testPlayerKept();
     testFadeKept();
@@ -605,6 +701,8 @@ int main()
         return g_failures == 0 ? 0 : 1;
     }
     refusals(dir);
+    for (const char *map : {"c1a0", "c1a2", "c2a5"})
+        testConvertedAgain(dir, map);
     // (HLDS_STATE_MAPS: other maps than these, comma separated.)
     const char *asked = std::getenv("HLDS_STATE_MAPS");
     const std::string list = asked != nullptr ? asked : "c0a0,c1a0,c1a0c,c1a1,c1a1a,c1a2,c1a3,c2a2,c2a5";

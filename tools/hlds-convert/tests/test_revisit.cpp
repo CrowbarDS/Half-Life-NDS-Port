@@ -243,7 +243,7 @@ namespace
         auto back = map(valve, "c1a1");
         std::vector<std::uint8_t> scratch;
         run.entries[0].landed = 1;
-        check(runCheck(card, run.entries[0], back->view.header->crc32, scratch), "... whole, and of this map");
+        check(runCheck(card, run.entries[0], scratch), "... whole, and of this map");
         const int other = went[0];
         const bool wasThere = back->actors.states[other].active;
         const bool laid = runLay(card, run.entries[0], scratch, buffer,
@@ -282,7 +282,7 @@ namespace
             RunIndex emptied;
             runClear(card, emptied, 5);
             runFromSave(card, kSlotQuick, read, emptied, 6, scratch);
-            check(emptied.count == 1 && emptied.runId == 6 && runCheck(card, emptied.entries[0], back->view.header->crc32, scratch),
+            check(emptied.count == 1 && emptied.runId == 6 && runCheck(card, emptied.entries[0], scratch),
                   "... and loaded, the map left is back in the run's folder, whole");
             // The one made coming into a map only names the folder.
             check(saveSlotWrite(card, list, kSlotArrival, save, heading, &emptied, true), "the arrival save names the folder");
@@ -327,12 +327,21 @@ namespace
             card.files["run/c1a1.mst"][200] ^= 0x33;
         }
 
-        // A map cooked again since: not laid over.
-        check(!runCheck(card, run.entries[0], back->view.header->crc32 ^ 1u, scratch),
-              "a map cooked again since is not laid back over");
+        // A map converted again since: laid over all the same, those in it
+        // thinking afresh.
+        check(runCheck(card, run.entries[0], scratch) &&
+                  runLay(card, run.entries[0], scratch, buffer,
+                         [&](hldata::detail::StreamIn &in)
+                         {
+                             PlayerState left = back->player;
+                             bool same = true;
+                             return layMapStateStream(in, back->logic, left, back->view.header->crc32 ^ 1u, &same) && !same;
+                         }) &&
+                  back->logic.states[door].move == MoveState::AtTop,
+              "a map converted again since is laid back over, the door as open");
         // A file spoilt on the card: not either.
         card.files["run/c1a1.mst"][100] ^= 0x55;
-        check(!runCheck(card, run.entries[0], back->view.header->crc32, scratch), "... nor a file spoilt on the card");
+        check(!runCheck(card, run.entries[0], scratch), "... nor a file spoilt on the card");
 
         // The oldest let go to make room.
         for (int n = 0; n < kStoredMapsMost + 2; ++n)
@@ -507,7 +516,7 @@ namespace
         auto again = map(valve, "c1a2");
         Game &h = *again;
         std::vector<std::uint8_t> scratch;
-        check(runCheck(card, run.entries[0], h.view.header->crc32, scratch), "... c1a2's file is whole");
+        check(runCheck(card, run.entries[0], scratch), "... c1a2's file is whole");
         bool minds = false;
         const bool laid = runLay(card, run.entries[0], scratch, buffer,
                                  [&](hldata::detail::StreamIn &in)
@@ -1001,7 +1010,7 @@ namespace
         read.entries[0].landed = 1;
         auto laidBack = map(valve, "c1a1");
         std::vector<std::uint8_t> scratch;
-        check(runCheck(card, read.entries[0], level, scratch), "... its map's file, of version 1, is whole");
+        check(runCheck(card, read.entries[0], scratch), "... its map's file, of version 1, is whole");
         bool mindsBack = false;
         const bool laid = runLay(card, read.entries[0], scratch, buffer,
                                  [&](hldata::detail::StreamIn &in)
@@ -1056,7 +1065,7 @@ namespace
         RunIndex emptied;
         runClear(card, emptied, 5);
         runFromSave(card, kSlotQuick, readSave, emptied, 6, scratch);
-        check(emptied.count == 1 && runCheck(card, emptied.entries[0], level, scratch),
+        check(emptied.count == 1 && runCheck(card, emptied.entries[0], scratch),
               "... and loaded, its map's file is back in the run's folder, whole");
     }
 

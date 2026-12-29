@@ -352,17 +352,19 @@ namespace hldata
         }
     } // namespace detail
 
-    /// Whether map k's file is whole, and of the map cooked as `level`:
-    /// read through once, its CRC worked out (into the caller's `scratch`).
-    inline bool runCheck(SaveCard &card, const RunEntry &entry, std::uint32_t level, std::vector<std::uint8_t> &scratch)
+    /// Whether map k's file is whole, and the one the index means: read
+    /// through once, its CRC worked out (into the caller's `scratch`).
+    /// Whether it still fits the map, if that was converted again since, is
+    /// its state's to say (layMapStateStream).
+    inline bool runCheck(SaveCard &card, const RunEntry &entry, std::vector<std::uint8_t> &scratch)
     {
         char file[48];
         runFileOf(entry.name, file);
-        if (entry.level != level || entry.bytes < sizeof(MapStoreHeadOld) + sizeof(MapStoreTail))
+        if (entry.bytes < sizeof(MapStoreHeadOld) + sizeof(MapStoreTail))
             return false;
         MapStoreHead head{};
         std::size_t headBytes = 0;
-        if (!detail::runHead(card, file, head, headBytes, scratch) || head.level != level ||
+        if (!detail::runHead(card, file, head, headBytes, scratch) || head.level != entry.level ||
             head.map != nameHash(entry.name) || headBytes + head.bytes + sizeof(MapStoreTail) != entry.bytes)
             return false;
         std::uint32_t crc = kCrcStart;
