@@ -6,32 +6,35 @@ import GameCards from "../components/GameCards.astro";
 import Tiers from "../components/Tiers.astro";
 import OnlineStatus from "../components/OnlineStatus.astro";
 import Next from "../components/Next.astro";
+import { shots, moreShots } from "../data/shots";
 import { page } from "../data/site";
 ---
-<Base description="Half-Life, Blue Shift and Opposing Force running natively on the Nintendo DS, DSi and 3DS, Opposing Force in DSi mode. Matches over local wireless and online, and Download Play, in Half-Life and Opposing Force. Bring your own copy of the games.">
+<Base description="Half-Life, Blue Shift, Opposing Force, Decay and They Hunger running natively on the Nintendo DS family. Matches over local wireless and online, and Download Play. Bring your own copy of the games.">
   <section class="hero">
     <div class="wrap">
       <div class="label">Unofficial fan port</div>
       <h1>Half-Life<span class="accent">for Nintendo DS</span></h1>
-      <p class="lede">Half-Life and its expansions Blue Shift and Opposing Force, running natively on the DS, DSi and 3DS. Opposing Force needs a DSi or a 3DS in DSi mode. Half-Life and Opposing Force have matches over local wireless or online, and Download Play.</p>
-      <p class="note">No game files come with it. You bring your own copy of the games, and the converter turns it into the files your console reads from its SD card.</p>
+      <p class="lede">Half-Life, Blue Shift, Opposing Force, Decay and They Hunger, running natively on the console. Play the campaigns, a mission of Decay with a friend, or a match over local wireless or online.</p>
+      <p class="note">You bring your own copy of the games. The converter turns it into the files your console reads from its SD card.</p>
       <div class="actions">
         <a class="btn btn-primary" href={page("download.html")}>Download</a>
         <a class="btn btn-ghost" href="#games">The games</a>
       </div>
       <div class="section-body">
-        <Shots />
+        <Shots shots={shots} first />
       </div>
     </div>
   </section>
 
-  <Section id="games" label="The games" title="Three games, one ROM each">
-    <p class="intro dim">Each game is a ROM of its own: start the one you want from your console's loader. The converter puts on the card the ROM of each game you convert. Blue Shift and Opposing Force are read with Half-Life beside them, as Steam installs them.</p>
+  <Section id="games" label="The games" title="Five games, one ROM each">
+    <p class="intro dim">Start the one you want from your console's loader. The converter puts on the card the ROM of each game you convert. All but Half-Life are read with Half-Life beside them, as Steam installs them.</p>
     <div class="section-body"><GameCards /></div>
+    <h3 class="sub-head">More pictures</h3>
+    <Shots shots={moreShots} />
   </Section>
 
   <Section id="consoles" label="Hardware" title="Supported consoles">
-    <p class="intro dim">The same ROMs run on every console below. A DSi or 3DS in DSi mode has four times a DS's memory, and gets more from it. The games have been played on real DSi and 3DS consoles, in DSi mode and in DS mode. An original DS or DS Lite has not been confirmed yet.</p>
+    <p class="intro dim">The same ROMs run on every console below. A DSi or 3DS in DSi mode has four times a DS's memory, and gets more from it. Half-Life, Blue Shift and Opposing Force have been played on real DSi and 3DS consoles; Decay and They Hunger are newer, and have had less time there. An original DS or DS Lite has not been confirmed yet.</p>
     <h3 class="sub-head">What each console gets</h3>
     <Tiers />
   </Section>
@@ -57,7 +60,9 @@ import { page } from "../data/site";
         <h3>The console</h3>
         <ul class="ticks">
           <li>Touch controls for either hand, four button layouts, and the buttons alone if you prefer</li>
-          <li>Matches over local wireless or online, and Download Play for consoles without the game, in Half-Life and Opposing Force</li>
+          <li>Matches in Half-Life and Opposing Force and missions for two in Decay, over local wireless or online</li>
+          <li>Download Play for consoles without the game, which can join a match under way or watch it</li>
+          <li>Optional aim aids: autoaim, Lock-On, and brackets round what USE would take</li>
           <li>The 3DS's wide top screen, at 16:10</li>
         </ul>
       </div>

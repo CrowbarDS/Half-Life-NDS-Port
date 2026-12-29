@@ -9,7 +9,7 @@ const isCurrent = (path: string): boolean => {
 ---
 <header class="topbar">
   <div class="wrap">
-    <a class="brand" href={page("")}>Crowbar<span>DS</span></a>
+    <a class="brand" href={page("")}><img src={page("icon.png")} width="32" height="32" alt="" /><span class="name">Crowbar<b>DS</b></span></a>
     <nav class="nav" aria-label="Main">
       {pages.map((p) => (
         <a href={page(p.path)} aria-current={isCurrent(p.path) ? "page" : undefined}>{p.label}</a>

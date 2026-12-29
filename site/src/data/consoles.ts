@@ -4,7 +4,7 @@ export const tiers = [
   {
     name: "DS mode",
     who: "A DS or DS Lite, or a DSi or 3DS started in DS mode",
-    what: "Half-Life and Blue Shift. The biggest maps give up some detail and sound to fit the memory.",
+    what: "Half-Life, Blue Shift and They Hunger. The biggest maps give up some detail and sound to fit the memory.",
   },
   {
     name: "DS + Memory Expansion Pak",
@@ -14,6 +14,6 @@ export const tiers = [
   {
     name: "DSi mode",
     who: "A DSi, or a 3DS through TWiLight Menu++",
-    what: "Four times the memory: Opposing Force, sound at the game's own rate, more effects and models, finer lighting, WPA Wi-Fi, chat in matches and voice online.",
+    what: "Four times the memory: Opposing Force and Decay, sound at the game's own rate, more effects and models, finer lighting, WPA Wi-Fi, chat in matches and voice online.",
   },
 ] as const;

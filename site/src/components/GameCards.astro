@@ -1,9 +1,10 @@
 ---
 import { games } from "../data/games";
 ---
-<div class="grid grid-3">
+<div class="games">
   {games.map((g) => (
     <article class="panel game" data-game={g.id}>
+      <img class="title-shot" src={g.title.src} width={g.title.width} height={g.title.height} alt={`${g.name}'s title screen`} loading="lazy" decoding="async" />
       <h3>{g.name}</h3>
       <div class="runs">{g.runsOn}</div>
       <ul class="ticks">

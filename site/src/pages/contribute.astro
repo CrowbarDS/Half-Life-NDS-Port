@@ -13,9 +13,9 @@ const parts = [
 ];
 
 // The files each CI run on main leaves (.github/workflows/rom.yml,
-// converter.yml, relay.yml). <game>: hl, bshift or gearbox.
+// converter.yml, relay.yml). <game>: hl, bshift, gearbox, hunger or decay.
 const artifacts = [
-  { name: "converter-<system>", what: "The converter, with that commit's three ROMs inside it. Same systems as the download page." },
+  { name: "converter-<system>", what: "The converter, with that commit's five ROMs inside it. Same systems as the download page." },
   { name: "rom-<game>", what: "The ROM as a release has it. The converter already carries it." },
   { name: "dev-rom-<game>", what: "A development ROM: it also reads debug_start.txt, debug_net.txt and debug_reopen.txt, which the emulator tools use to start and steer the game. With its arm9.elf." },
   { name: "profile-rom-<game>", what: "A development ROM that also times itself: the frame-time readout, and more lines in perf.txt. With its arm9.elf." },
@@ -41,7 +41,7 @@ const artifacts = [
   </Section>
 
   <Section id="debug" label="For finding bugs" title="Debug builds">
-    <p class="intro dim">Each run also leaves these files. <code>&lt;game&gt;</code> is <code>hl</code> for Half-Life, <code>bshift</code> for Blue Shift and <code>gearbox</code> for Opposing Force.</p>
+    <p class="intro dim">Each run also leaves these files. <code>&lt;game&gt;</code> is <code>hl</code> for Half-Life, <code>bshift</code> for Blue Shift, <code>gearbox</code> for Opposing Force, <code>decay</code> and <code>hunger</code>.</p>
     <div class="table-wrap section-body artifacts">
       <table>
         <thead><tr><th scope="col">File</th><th scope="col">What it is</th></tr></thead>

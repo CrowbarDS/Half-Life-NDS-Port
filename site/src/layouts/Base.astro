@@ -9,6 +9,7 @@ import "@fontsource/share-tech-mono/latin-400.css";
 import "../styles/global.css";
 import TopBar from "../components/TopBar.astro";
 import Footer from "../components/Footer.astro";
+import { page } from "../data/site";
 
 interface Props {
   /** The page's own name; the home page has none. */
@@ -29,6 +30,9 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta name="description" content={description} />
     <meta name="theme-color" content="#11110f" />
     <link rel="canonical" href={canonical} />
+    <link rel="icon" href={page("favicon.ico")} sizes="16x16 32x32 48x48 64x64 256x256" />
+    <link rel="icon" type="image/png" href={page("icon.png")} sizes="128x128" />
+    <link rel="apple-touch-icon" href={page("icon.png")} />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
