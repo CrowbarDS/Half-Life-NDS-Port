@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include <QApplication>
+#include <QSslSocket>
 
 #include "Common.hpp"
 #include "Hub.hpp"
@@ -33,6 +34,8 @@ int main(int argc, char *argv[])
     if (QApplication::arguments().contains(QStringLiteral("--version")))
     {
         std::printf("hlds-convert-gui %s\n", hlds::kConverterVersion);
+        // (And whether what it was packaged with lets it ask the Internet.)
+        std::printf("TLS: %s\n", QSslSocket::supportsSsl() ? qPrintable(QSslSocket::sslLibraryVersionString()) : "none");
         return 0;
     }
 

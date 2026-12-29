@@ -59,6 +59,17 @@ $deb"
     [ "$pkg" = "-" ] || arch_depends="$arch_depends
 $pkg"
 done
+# (Qt opens OpenSSL when it first needs it, and no program asks for it by
+# name. It is the system's, not carried: it gets the system's fixes. And the
+# certificates it goes by.)
+[ -z "$(find "$tree" -name 'libssl*' -o -name 'libcrypto*')" ] ||
+    { echo "linux-packages.sh: OpenSSL is bundled: it must be the system's" >&2; exit 1; }
+deb_depends="$deb_depends
+libssl3t64 | libssl3
+ca-certificates"
+arch_depends="$arch_depends
+openssl
+ca-certificates"
 # (The newest C library version any of its programs asks for. "|| true": not
 # every file is a program, and set -e would end the loop at the first.)
 if [ -n "$unknown" ]; then

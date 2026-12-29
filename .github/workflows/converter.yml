@@ -99,7 +99,8 @@ jobs:
               apt-get update -qq
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /dist/hlds-convert-$name.deb >/dev/null
               hlds-convert --version
-              QT_QPA_PLATFORM=offscreen hlds-convert-gui --version"
+              QT_QPA_PLATFORM=offscreen hlds-convert-gui --version | tee /v
+              grep -q 'TLS: OpenSSL' /v"
           done
           # (The folder, with only what the .deb says it needs.)
           docker run --rm -v "$PWD/dist:/dist:ro" debian:13 sh -ec "
@@ -107,13 +108,15 @@ jobs:
             deps=\$(dpkg-deb -f /dist/hlds-convert-$name.deb Depends | tr ',' '\n' | sed 's/|.*//; s/(.*//; s/ //g')
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \$deps >/dev/null
             mkdir /t && tar -C /t -xzf /dist/hlds-convert-$name.tar.gz
-            QT_QPA_PLATFORM=offscreen /t/hlds-convert-$name/hlds-convert-gui --version"
+            QT_QPA_PLATFORM=offscreen /t/hlds-convert-$name/hlds-convert-gui --version | tee /v
+            grep -q 'TLS: OpenSSL' /v"
           if [ "${{ matrix.app_arch }}" = x86_64 ]; then
             docker run --rm -v "$PWD/dist:/dist:ro" archlinux:latest sh -ec "
               pacman -Syu --noconfirm >/dev/null
               pacman -U --noconfirm /dist/hlds-convert-$name.pkg.tar.zst >/dev/null
               hlds-convert --version
-              QT_QPA_PLATFORM=offscreen hlds-convert-gui --version"
+              QT_QPA_PLATFORM=offscreen hlds-convert-gui --version | tee /v
+              grep -q 'TLS: OpenSSL' /v"
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -199,6 +202,9 @@ jobs:
           mkdir -p "$out"
           cp build/convert/gui/hlds-convert-gui.exe build/cli/hlds-convert.exe tools-bin/ptexconv.exe THIRD_PARTY_LICENSES LICENSE-HALF-LIFE-SDK "$out/"
           windeployqt6 --no-translations --no-opengl-sw "$out/hlds-convert-gui.exe"
+          # (Secure connections are Windows's own: no OpenSSL to keep up to date.)
+          rm -f "$out/tls/qopensslbackend.dll" "$out/tls/qcertonlybackend.dll"
+          test -e "$out/tls/qschannelbackend.dll"
           # What Qt and the compiler stand on, from the MSYS2 system they came from.
           ldd "$out/hlds-convert-gui.exe" | awk '{print $3}' | grep -iE "^/(ucrt64|clangarm64)/" | sort -u | xargs -I{} cp -n {} "$out/"
           # The licences of the system's libraries it took along.
@@ -274,8 +280,8 @@ jobs:
         id: qt5-cache
         with:
           path: ${{ runner.temp }}/qt5
-          # (r2: raised whenever the configure line below changes.)
-          key: qt5-${{ steps.qt5.outputs.version }}-mingw32-gcc${{ steps.qt5.outputs.gcc }}-r2
+          # (r3: raised whenever the configure line below changes.)
+          key: qt5-${{ steps.qt5.outputs.version }}-mingw32-gcc${{ steps.qt5.outputs.gcc }}-r3
 
       - name: Fetch Qt 5's source
         if: steps.qt5-cache.outputs.cache-hit != 'true'
@@ -303,7 +309,7 @@ jobs:
           cd qt5-build
           call ..\qtbase-src\configure.bat -prefix %QT5_DIR% -platform win32-g++ -release -shared ^
             -opensource -confirm-license -nomake examples -nomake tests ^
-            -no-opengl -no-dbus -no-icu -no-zstd -no-sql-sqlite -no-sql-odbc ^
+            -no-opengl -no-dbus -no-icu -no-zstd -no-sql-sqlite -no-sql-odbc -no-openssl -schannel ^
             -qt-zlib -qt-libpng -qt-libjpeg -qt-pcre -qt-freetype -qt-harfbuzz || exit /b 1
           mingw32-make -j%NUMBER_OF_PROCESSORS% || exit /b 1
           mingw32-make install || exit /b 1
@@ -350,7 +356,7 @@ jobs:
           out="dist/hlds-convert-windows-x86"
           mkdir -p "$out/platforms" "$out/styles"
           cp build/convert/gui/hlds-convert-gui.exe build/cli/hlds-convert.exe tools-bin/ptexconv.exe THIRD_PARTY_LICENSES LICENSE-HALF-LIFE-SDK "$out/"
-          cp "$qt"/bin/Qt5Core.dll "$qt"/bin/Qt5Gui.dll "$qt"/bin/Qt5Widgets.dll "$out/"
+          cp "$qt"/bin/Qt5Core.dll "$qt"/bin/Qt5Gui.dll "$qt"/bin/Qt5Network.dll "$qt"/bin/Qt5Widgets.dll "$out/"
           cp "$qt/plugins/platforms/qwindows.dll" "$out/platforms/"
           cp "$qt/plugins/styles/qwindowsvistastyle.dll" "$out/styles/"
           # What they stand on from the MSYS2 system they were built in (the
@@ -442,6 +448,9 @@ jobs:
           cp THIRD_PARTY_LICENSES LICENSE-HALF-LIFE-SDK "$app/Contents/Resources/"
           "$QT_DIR/bin/macdeployqt" "$app"
           codesign --force --deep --sign - "$app"
+          # (It can make a secure connection: it looks for new versions.)
+          "$app/Contents/MacOS/hlds-convert-gui" --version | tee version.txt
+          grep -q 'TLS: [A-Z]' version.txt
           mkdir -p dist cli
           ditto -c -k --keepParent "$app" dist/hlds-convert-macos-universal.zip
           # (In a folder of its own, as on Linux.)

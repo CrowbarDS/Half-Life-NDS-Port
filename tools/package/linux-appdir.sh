@@ -28,6 +28,10 @@ export QMAKE="$qt/bin/qmake" LD_LIBRARY_PATH="$qt/lib" PATH="$work:$PATH" EXTRA_
 "$work/linuxdeploy" --appdir "$appdir" -e "$gui" -d "$work/hlds-convert-gui.desktop" -i "$work/hlds-convert-gui.png" \
     --plugin qt
 
+# (The hub looks for new versions, and at who is online: over HTTPS alone.)
+[ -e "$appdir/usr/plugins/tls/libqopensslbackend.so" ] ||
+    { echo "linux-appdir.sh: Qt's OpenSSL plugin is not in the AppDir" >&2; exit 1; }
+
 # The licences: ours, and those of each system library it took along. Qt's
 # own (from the Qt installer, not a package) are in THIRD_PARTY_LICENSES;
 # the ICU that Qt brings is under its own licence, as Ubuntu's ICU package
