@@ -64,6 +64,15 @@ namespace hlrt
             return matchBar(netGame.playing(), Input::sprayWay());
 #endif
         }
+        /// The play screen's layout as it is now.
+        TouchLayout layoutNow(bool mirrored, bool longJump)
+        {
+#ifndef HLDS_CHILD
+            return touchLayout(mirrored, barOfMatch(), settings.jumpWalks, longJump, Input::lockColumn());
+#else
+            return touchLayout(mirrored, barOfMatch(), settings.jumpWalks, longJump);
+#endif
+        }
         // showProgress's STOP, and whether it has been touched since.
         constexpr int kStopX = 88, kStopY = 152, kStopW = 80, kStopH = 22;
         volatile bool stopShown = false, stopHit = false;
@@ -227,7 +236,7 @@ namespace hlrt
 #ifndef HLDS_CHILD
         talkBar_ = netGame.talkAllowed();
 #endif
-        const TouchLayout at = touchLayout(mirrored_, matchBar_, settings.jumpWalks, longJump_);
+        const TouchLayout at = layoutNow(mirrored_, longJump_);
         canvas.fill(0, 0, kTouchWidth, kTouchBarHeight, kUiBack);
         label(at.menu, "MENU", held_ == kTouchMenu);
         label(at.use, "USE", held_ == kTouchUse);
@@ -252,7 +261,7 @@ namespace hlrt
 
     void BottomScreen::drawPad()
     {
-        drawPadIn(touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_).pad);
+        drawPadIn(layoutNow(mirrored_, longJump_).pad);
     }
 
     void BottomScreen::drawPadIn(const TouchRect &r)
@@ -300,7 +309,7 @@ namespace hlrt
     HL_ARM void BottomScreen::drawColumn()
     {
         Canvas &canvas = touchCanvas.canvas();
-        const TouchLayout at = touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_);
+        const TouchLayout at = layoutNow(mirrored_, longJump_);
         const FontView &font = touchCanvas.font(kFontSmall);
         // (The jump button asked to walk: WALK is where JUMP was.)
         const bool walkOnTop = at.walk.y != 0;
@@ -317,8 +326,9 @@ namespace hlrt
             plate(b.r, b.lit);
             const int cx = b.r.x + b.r.w / 2;
             // (Halved for LONG JUMP, it has room for its name and no more.)
+            // (With LOCK there too, a little less than all it had.)
             if (b.r.h > 30)
-                chevron(cx, b.r.y + (b.up ? 15 : b.r.h - 15), b.up, b.lit ? kUiWhite + 2 : kUiOrange + 1);
+                chevron(cx, b.r.y + (b.up ? (b.r.h < 40 ? 11 : 15) : b.r.h - (b.r.h < 40 ? 11 : 15)), b.up, b.lit ? kUiWhite + 2 : kUiOrange + 1);
             drawTextCentred(canvas, font, cx, b.r.h <= 30 ? b.r.y + (b.r.h - font.height()) / 2 : (b.up ? b.r.y + b.r.h - font.height() - 3 : b.r.y + 3), b.name,
                             inkFor(font, b.lit ? kUiWhite : kUiOrange));
         }
@@ -329,6 +339,15 @@ namespace hlrt
             drawTextCentred(canvas, font, at.longJump.x + at.longJump.w / 2,
                             at.longJump.y + (at.longJump.h - font.height()) / 2, "LONG", inkFor(font, lit ? kUiWhite : kUiOrange));
         }
+#ifndef HLDS_CHILD
+        if (at.lock.w > 0)
+        {
+            const bool lit = held_ == kTouchLock;
+            plate(at.lock, lit);
+            drawTextCentred(canvas, font, at.lock.x + at.lock.w / 2, at.lock.y + (at.lock.h - font.height()) / 2, "LOCK",
+                            inkFor(font, lit ? kUiWhite : kUiOrange));
+        }
+#endif
         // Between them the lamp: a bulb with its rays, lit while it is
         // alight, and under it what is left in it. Faint with no suit to
         // have one.
@@ -407,7 +426,7 @@ namespace hlrt
 #endif
         };
         Canvas &canvas = touchCanvas.canvas();
-        const TouchLayout at = touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_);
+        const TouchLayout at = layoutNow(mirrored_, longJump_);
         const FontView &font = touchCanvas.font(kFontSmall);
         loadIcons();
         // (Lit, besides the one in hand: the slot touched, and the one whose
@@ -566,7 +585,7 @@ namespace hlrt
                                                         "MEDKIT",
 #endif
         };
-        const TouchLayout at = touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_);
+        const TouchLayout at = layoutNow(mirrored_, longJump_);
         const TouchRect r = weaponListRect(list_, at);
         const int drop = (256 - list_.slide) * (r.h + 4) / 256;
         // (Drawn into the screen's rows down to the pad's bottom edge, and no
@@ -814,7 +833,7 @@ namespace hlrt
         walking_ = walking;
         if (shown_ != Shown::Pad)
             return;
-        if (touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_).walk.y == 0)
+        if (layoutNow(mirrored_, longJump_).walk.y == 0)
             drawBar();
         else
             columnChanged();
@@ -829,7 +848,7 @@ namespace hlrt
             return;
         // (The top of the column is cut differently: what was there before is
         // cleared, not drawn over.)
-        const TouchRect lamp = touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_).lamp;
+        const TouchRect lamp = layoutNow(mirrored_, longJump_).lamp;
         touchCanvas.canvas().fill(lamp.x, kTouchBarHeight, lamp.w, lamp.y - kTouchBarHeight, kUiBack);
         columnChanged();
     }
@@ -846,7 +865,7 @@ namespace hlrt
         { return on == kTouchMenu || on == kTouchUse || on == kTouchReload || on == kTouchSpray || on == kTouchWalk; };
         if (onBar(was) || onBar(held))
             drawBar();
-        auto onColumn = [](int on) { return on == kTouchJump || on == kTouchDuck || on == kTouchLamp || on == kTouchWalk || on == kTouchLongJump; };
+        auto onColumn = [](int on) { return on == kTouchJump || on == kTouchDuck || on == kTouchLamp || on == kTouchWalk || on == kTouchLongJump || on == kTouchLock; };
         if (onColumn(was) || onColumn(held))
             columnChanged();
         // (A slot is lit while the stylus is on it, as well as in hand.)

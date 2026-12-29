@@ -58,7 +58,8 @@ namespace hlrt
         // (Decay's missions are played as matches are, and are none.)
         return hldata::aidOn(settings.lockOn) && (!netGame.playing() || HLDS_WITH(DECAY));
     }
-    bool Input::lockBar() { return lockable() && !netGame.playing(); }
+    bool Input::lockBar() { return lockable() && settings.lockWay == hldata::kLockBar && !netGame.playing(); }
+    bool Input::lockColumn() { return lockable() && settings.lockWay == hldata::kLockColumn; }
 #endif
 
     namespace
@@ -108,10 +109,12 @@ namespace hlrt
         const bool longJump = (player.arsenal.have & hldata::kArsenalLongJump) != 0;
 #ifndef HLDS_CHILD
         const bool matchBar = hldata::matchBar(netGame.playing(), sprayWay(), netGame.talkAllowed() || netGame.solo()) || lockBar();
+        const bool lockColumn = Input::lockColumn();
 #else
         const bool matchBar = hldata::matchBar(netGame.playing(), sprayWay());
+        constexpr bool lockColumn = false;
 #endif
-        const hldata::TouchLayout at = hldata::touchLayout(settings.leftHanded, matchBar, settings.jumpWalks, longJump);
+        const hldata::TouchLayout at = hldata::touchLayout(settings.leftHanded, matchBar, settings.jumpWalks, longJump, lockColumn);
         const bool landed = in.touching && !touchWas_;
         touchWas_ = in.touching;
 #if HLDS_WATCHES

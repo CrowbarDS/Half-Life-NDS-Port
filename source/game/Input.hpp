@@ -40,6 +40,8 @@ namespace hlrt
         /// whether the touch screen's bar has its LOCK.
         static bool lockable();
         static bool lockBar();
+        /// ... or its column.
+        static bool lockColumn();
 #endif
         /// Where SPRAY is (kSpray*): as the player has it, or nowhere, on the
         /// PlayStation 2 version's maps.

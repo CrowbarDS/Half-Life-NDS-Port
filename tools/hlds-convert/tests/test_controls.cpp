@@ -1733,6 +1733,7 @@ namespace
         ControlSettings set;
         set.scheme = kControlsCustom;
         set.keys[kActionLock] = kButtonL;
+        set.lockWay = kLockBar;
         std::uint32_t blank = 100;
         ControlsState state;
         check(!lockOnBar(set, false) && !press(set, state, kButtonL, blank).lockHeld, "Lock-On off: its button does nothing");
@@ -1749,6 +1750,53 @@ namespace
         set.sprayWay = kSprayBar;
         out = touch(set, state, bar.spray.x + 2, bar.spray.y + 2, blank);
         check(!lockOnBar(set, false) && out.sprayPressed && !out.lockHeld, "a match: the place is SPRAY's");
+
+        // In the column (the default), the bar as it is without it.
+        check(ControlSettings().lockWay == kLockColumn, "LOCK is in the column unless asked otherwise");
+        for (bool leftHanded : {false, true})
+        {
+            for (bool longJump : {false, true})
+            {
+                set = ControlSettings();
+                set.leftHanded = leftHanded;
+                set.longJump = longJump;
+                set.lock = true;
+                state = ControlsState();
+                const TouchLayout at = touchLayout(leftHanded, false, false, longJump, true);
+                check(!lockOnBar(set, false) && lockInColumn(set) && at.spray.w == 0 && at.lock.w > 0,
+                      "LOCK in the column leaves the bar alone");
+                out = touch(set, state, at.lock.x + 5, at.lock.y + 5, blank);
+                check(out.lockHeld && !out.sprayPressed && !out.lampPressed && !out.jump, "... and holds it there, and does nothing else");
+                check(!press(set, state, 0, blank).lockHeld, "... until the stylus is lifted");
+                out = touch(set, state, at.lamp.x + 5, at.lamp.y + 5, blank);
+                check(out.lampPressed && !out.lockHeld, "... the lamp under it still the lamp's");
+                press(set, state, 0, blank);
+                // Off, or on a button only, the column is as it was.
+                for (bool off : {false, true})
+                {
+                    set.lock = !off;
+                    set.lockWay = off ? kLockColumn : kLockKey;
+                    const TouchLayout was = touchLayout(leftHanded, false, false, longJump);
+                    check(!lockInColumn(set) && !lockOnBar(set, false) && was.lock.w == 0, "off, or on a button only, it is nowhere on the touch screen");
+                    out = touch(set, state, was.duck.x + 5, was.duck.y + 2, blank);
+                    check(out.duck && !out.lockHeld, "... DUCK where it was");
+                    press(set, state, 0, blank);
+                }
+                set.lock = true;
+                set.lockWay = kLockColumn;
+            }
+        }
+        set = ControlSettings();
+        set.scheme = kControlsCustom;
+        set.keys[kActionLock] = kButtonL;
+        set.lock = true;
+        for (std::uint8_t way = 0; way < kLockWays; ++way)
+        {
+            set.lockWay = way;
+            state = ControlsState();
+            check(press(set, state, kButtonL, blank).lockHeld, "LOCK's button holds it, wherever the touch screen has it");
+            press(set, state, 0, blank);
+        }
     }
 
     /// A mission of Decay's played by one: Select, or SPRAY's place on the
@@ -2122,6 +2170,37 @@ namespace
             activeGame = kGameDecay, activeEdition = kEditionPc;
             check(aidOn(kAidUnchosen), "... and in Decay");
             activeGame = game, activeEdition = edition;
+        }
+
+        // A version 39 file: LOCK on the touch screen's bar, and no choice.
+        {
+            constexpr std::size_t flags = yas::mem | yas::binary | yas::no_header;
+            SettingsData old;
+            old.lockOn = kAidOn;
+            old.halfLifePs2 = 1;
+            old.lockWay = kLockKey; // (not in a version 39 file)
+            yas::mem_ostream os;
+            yas::binary_oarchive<yas::mem_ostream, flags> oa(os);
+            serializeSettings(kSettingsVersionThirtyNine, old, oa);
+            const auto buf = os.get_intrusive_buffer();
+            SettingsHeader header{};
+            std::memcpy(header.magic, kSettingsMagic, sizeof(header.magic));
+            header.version = kSettingsVersionThirtyNine;
+            header.payloadBytes = static_cast<std::uint16_t>(buf.size);
+            header.crc32 = crc32(reinterpret_cast<const std::uint8_t *>(buf.data), static_cast<std::uint32_t>(buf.size));
+            std::vector<std::uint8_t> file(sizeof(header) + buf.size);
+            std::memcpy(file.data(), &header, sizeof(header));
+            std::memcpy(file.data() + sizeof(header), buf.data, buf.size);
+            SettingsData back;
+            check(readSettings(file.data(), file.size(), back) && back.lockOn == kAidOn && back.halfLifePs2 == 1 &&
+                      back.lockWay == kLockColumn,
+                  "a version 39 file is read with all it had, LOCK in the column");
+            old.lockWay = kLockKey;
+            const std::vector<std::uint8_t> now = writeSettings(old);
+            check(readSettings(now.data(), now.size(), back) && back.lockWay == kLockKey, "... and one of now keeps where it is");
+            old.lockWay = kLockWays;
+            const std::vector<std::uint8_t> bad = writeSettings(old);
+            check(!readSettings(bad.data(), bad.size(), back), "... none that there is not");
         }
 
         // A version 38 file: one Half-Life to a card.

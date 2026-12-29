@@ -61,6 +61,9 @@ public:
     /// The brackets round what USE would take, and Lock-On (hldata::kAid*).
     std::uint8_t useMarks = hldata::kAidUnchosen;
     std::uint8_t lockOn = hldata::kAidUnchosen;
+    /// Where LOCK is (hldata::kLock*: the touch screen's column, its bar, a
+    /// button only).
+    std::uint8_t lockWay = hldata::kLockColumn;
     /// Half-Life was last played in its PlayStation 2 version (game/Version.hpp).
     bool halfLifePs2 = false;
 #endif
@@ -97,6 +100,9 @@ public:
         set.firmness = firmness;
         set.firmPress = firmPress;
         set.sprayWay = sprayWay;
+#ifndef HLDS_CHILD
+        set.lockWay = lockWay;
+#endif
         for (int a = 0; a < hldata::kActionCount; ++a)
             set.keys[a] = keys[a];
         return set;

@@ -3781,9 +3781,10 @@ Lock-On holds the view on an enemy while its button is held. Whom it takes is
 autoaim's choice (`aimNearest`) in a cone nearly as wide as the picture, and it
 works on HARD. It lets go of one who dies, or is out of sight for half a second,
 and takes nobody else until the button is pressed again. It is for playing
-alone and for Decay's missions, not for matches. Alone, LOCK is on the touch
-screen where a match has SPRAY; in Decay played by one, SWITCH has that place,
-and LOCK needs a button chosen under CONTROLS.
+alone and for Decay's missions, not for matches. LOCK is where CONTROLS' LOCK
+button says: in the touch screen's column, over the lamp (the default); on the
+bar at its top, where a match has SPRAY (not in Decay played by one, where that
+place is SWITCH's); or on a button only.
 
 Both are drawn as sprites of the display (`AimMarks`), four corners each, with
 no polygon spent. Opposing Force's Capture the Flag has them off, as it uses

@@ -49,6 +49,7 @@ RowAutoaim = Autoaim
 RowSprayWay = Spray
 RowUseMarks = USE brackets
 RowLockOn = Lock-On
+RowLockWay = LOCK button
 # TOUCH AIM
 RowAimSpeed = Aim speed
 RowPitchSpeed = Up/down speed
@@ -159,6 +160,8 @@ CrouchJumpButton = jump button
 CrouchJumpBoth = both
 SprayBar = touch bar
 SprayKey = own button
+LockColumn = touch column
+LockKey = button only
 
 # What each row does, for the box under the list.
 HelpRoomEffectsDsp = The rooms heard: off, as the game has them, or richer from the DSi's sound processor.
@@ -197,7 +200,8 @@ HelpPadUp = What the pad's up and down do: walk, or look up and down.
 HelpAutoaim = The aim bends towards a monster near it, on EASY and MEDIUM, as the game's does.
 HelpSprayWay = Your spray in a match: on the touch screen's bar, on a button of your own (BUTTONS), or off. Others' sprays still show.
 HelpUseMarks = Brackets round what USE would take: a button, a door, a charger, someone to talk to.
-HelpLockOn = LOCK, held, turns the view to the enemy nearest its middle and keeps it there. It is on the touch screen's bar, or on a button of your own (BUTTONS). Not in a match.
+HelpLockOn = LOCK, held, turns the view to the enemy nearest its middle and keeps it there. Not in a match.
+HelpLockWay = Where LOCK is: over the lamp in the touch screen's column, on the bar at its top, or only on a button you choose (BUTTONS). A button works wherever this is.
 HelpAimSpeed = How far the view turns across for a stroke of the stylus.
 HelpPitchSpeed = How far the view turns up and down for a stroke of the stylus.
 HelpInvert = The stylus moved down looks up.

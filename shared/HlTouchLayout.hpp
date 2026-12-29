@@ -20,7 +20,9 @@
 // the jump button to walk (two taps on the aim pad then jump), WALK is where JUMP was
 // and the bar is as drawn. In a match between consoles the bar has SPRAY too,
 // and everything on it is narrower. Once the player has the long jump module,
-// the top of the column has LONG JUMP under JUMP (or WALK).
+// the top of the column has LONG JUMP under JUMP (or WALK). Who plays with
+// Lock-On may have its LOCK in the column too, over the lamp: the rest of it
+// is lower then.
 //
 // That is for a stylus in the right hand. Mirrored, for the left, the column
 // and the bar's ends change sides; the weapons stay in their order.
@@ -75,6 +77,7 @@ namespace hldata
     /// before keep their numbers.
     inline constexpr int kTouchSlot6 = kTouchLongJump + 1;
     inline constexpr int kTouchSlot7 = kTouchSlot6 + 1;
+    inline constexpr int kTouchLock = kTouchSlot7 + 1; ///< (LOCK, in the column)
     /// The touch on slot n (0..6), and the slot a touch is on (-1: none).
     inline constexpr int touchSlotId(int n) { return n < kTouchSlots ? kTouchSlot + n : kTouchSlot6 + (n - kTouchSlots); }
     inline constexpr int touchSlotOf(int id)
@@ -90,6 +93,9 @@ namespace hldata
         TouchRect spray; ///< none (no width) but in a match
         TouchRect walk;
         TouchRect longJump; ///< none (no width) without the module
+#ifndef HLDS_CHILD
+        TouchRect lock; ///< none (no width) but with Lock-On, its LOCK in the column
+#endif
         TouchRect slot[kTouchSlotsMost];
         int slots;          ///< how many of them there are: the game's
     };
@@ -105,7 +111,8 @@ namespace hldata
     /// game fixed in a console's program (HlGame.hpp), its slots are known,
     /// and copied into each of its eight callers it costs 2.6 KB.
     [[gnu::noinline]] inline constexpr TouchLayout touchLayout(bool mirrored, bool match = false, bool jumpWalks = false,
-                                              bool longJump = false, int slots = activeGameInfo().weaponSlots)
+                                              bool longJump = false, [[maybe_unused]] bool lock = false,
+                                              int slots = activeGameInfo().weaponSlots)
     {
         TouchLayout at{};
         at.menu = {0, 0, 64, kTouchBarHeight};
@@ -139,6 +146,23 @@ namespace hldata
             at.jump = {212, 24, 44, 23};
             at.longJump = {212, 49, 44, 23};
         }
+#ifndef HLDS_CHILD
+        if (lock)
+        {
+            at.jump = {212, 24, 44, 34};
+            at.lock = {212, 60, 44, 24};
+            at.lamp = {212, 86, 44, 32};
+            at.duck = {212, 120, 44, 36};
+            if (longJump)
+            {
+                at.jump = {212, 24, 44, 22};
+                at.longJump = {212, 48, 44, 22};
+                at.lock = {212, 72, 44, 22};
+                at.lamp = {212, 96, 44, 32};
+                at.duck = {212, 130, 44, 26};
+            }
+        }
+#endif
         if (jumpWalks)
         {
             at.walk = at.jump;
@@ -150,6 +174,10 @@ namespace hldata
 #pragma GCC unroll 1
             for (TouchRect *r : {&at.menu, &at.use, &at.reload, &at.pad, &at.jump, &at.lamp, &at.duck, &at.spray, &at.walk, &at.longJump})
                 r->x = static_cast<std::int16_t>(kTouchWidth - r->x - r->w);
+#ifndef HLDS_CHILD
+            if (lock)
+                at.lock.x = at.lamp.x;
+#endif
         }
         // (Seven are narrower: 36 each, from the same edge.)
         at.slots = slots > kTouchSlots ? kTouchSlotsMost : kTouchSlots;
@@ -180,6 +208,10 @@ namespace hldata
             return kTouchLamp;
         if (at.duck.has(x, y))
             return kTouchDuck;
+#ifndef HLDS_CHILD
+        if (at.lock.has(x, y))
+            return kTouchLock;
+#endif
         for (int n = 0; n < at.slots; ++n)
         {
             if (at.slot[n].has(x, y))
@@ -212,7 +244,7 @@ namespace hldata
     inline constexpr int kWatchNamesRow = 4;
     // What a touch is on there (kTouchAim, kTouchMenu and kTouchSpray -- TALK
     // -- are as they are for a player).
-    inline constexpr int kTouchPlay = kTouchSlot7 + 1;
+    inline constexpr int kTouchPlay = kTouchLock + 1;
     inline constexpr int kTouchView = kTouchPlay + 1; ///< ... and the two after it: NetWatchMode's order
     inline constexpr int kTouchFlyUp = kTouchView + 3;
     inline constexpr int kTouchFlyDown = kTouchFlyUp + 1;

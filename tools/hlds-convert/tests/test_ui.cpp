@@ -2220,6 +2220,10 @@ namespace
             all.push_back(at.spray);
             all.push_back(at.walk);
             all.push_back(at.longJump);
+            // (Slots 6 and 7, by touch number, then LOCK.)
+            all.push_back(TouchRect{});
+            all.push_back(TouchRect{});
+            all.push_back(at.lock);
             return all;
         };
         bool whole = true, apart = true, hits = true;
@@ -2227,10 +2231,13 @@ namespace
                                       touchLayout(false, false, true), touchLayout(true, false, true),
                                       touchLayout(false, true, true), touchLayout(true, true, true),
                                       touchLayout(false, false, false, true), touchLayout(true, false, false, true),
-                                      touchLayout(false, true, true, true)})
+                                      touchLayout(false, true, true, true),
+                                      touchLayout(false, false, false, false, true), touchLayout(true, false, false, false, true),
+                                      touchLayout(false, false, false, true, true), touchLayout(true, false, true, true, true),
+                                      touchLayout(false, true, true, false, true)})
         {
             const std::vector<TouchRect> all = rects(at);
-            int counts[kTouchLongJump + 1] = {};
+            int counts[kTouchLock + 1] = {};
             for (int y = 0; y < 192; ++y)
             {
                 for (int x = 0; x < 256; ++x)
@@ -2290,7 +2297,7 @@ namespace
 
         // Opposing Force's seven: narrower, in the same row, the last two
         // touched by numbers after all the others.
-        const TouchLayout seven = touchLayout(false, false, false, false, 7), sevenLeft = touchLayout(true, false, false, false, 7);
+        const TouchLayout seven = touchLayout(false, false, false, false, false, 7), sevenLeft = touchLayout(true, false, false, false, false, 7);
         bool fits = seven.slots == 7 && right.slots == kTouchSlots && seven.slot[0].x == right.slot[0].x &&
                     seven.slot[6].x + seven.slot[6].w <= kTouchWidth;
         for (int n = 0; n < seven.slots; ++n)
@@ -3075,7 +3082,7 @@ namespace
         }
         std::map<std::string, RgbaImage> sheets;
         // (Made as narrow as its seven slots need: inside a slot's edge.)
-        const int wide = touchLayout(false, false, false, false, kTouchSlotsMost).slot[0].w - 6;
+        const int wide = touchLayout(false, false, false, false, false, kTouchSlotsMost).slot[0].w - 6;
         const std::vector<std::uint8_t> cooked = weaponIcons(sources(gearbox, dir, kWeaponFirstHunger - 1, sheets), wide);
         std::vector<std::uint32_t> aligned((cooked.size() + 3) / 4);
         std::memcpy(aligned.data(), cooked.data(), cooked.size());

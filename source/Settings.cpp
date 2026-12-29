@@ -118,6 +118,7 @@ void Settings::load()
         seekPlayers = data.seekPlayers != 0;
         useMarks = data.useMarks;
         lockOn = data.lockOn;
+        lockWay = data.lockWay;
         halfLifePs2 = data.halfLifePs2 != 0;
         vibration = data.vibration;
         lastGame = data.lastGame;
@@ -180,6 +181,7 @@ void Settings::reset(int category)
 #ifndef HLDS_CHILD
         useMarks = first.useMarks;
         lockOn = first.lockOn;
+        lockWay = first.lockWay;
 #endif
         break;
     case 3:
@@ -286,6 +288,7 @@ bool Settings::save() const
     data.seekPlayers = seekPlayers;
     data.useMarks = useMarks;
     data.lockOn = lockOn;
+    data.lockWay = lockWay;
     data.halfLifePs2 = halfLifePs2 ? 1 : 0;
     data.vibration = vibration;
     data.lastGame = lastGame;

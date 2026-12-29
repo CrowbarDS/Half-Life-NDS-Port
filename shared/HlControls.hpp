@@ -181,6 +181,12 @@ namespace hldata
     /// place whichever. Others' sprays are drawn whichever.)
     inline constexpr std::uint8_t kSprayBar = 0, kSprayKey = 1, kSprayOff = 2, kSprayWays = 3;
 
+    /// Where Lock-On's LOCK is: in the touch screen's column, over the lamp;
+    /// on its bar, which is narrower for it; or on a button only (kActionLock,
+    /// which holds it whichever). (In the column a mission has it as well: on
+    /// the bar, its place there is SWITCH's.)
+    inline constexpr std::uint8_t kLockColumn = 0, kLockBar = 1, kLockKey = 2, kLockWays = 3;
+
     struct ControlSettings
     {
         std::uint8_t scheme = kControlsClassic;
@@ -196,6 +202,9 @@ namespace hldata
         std::uint8_t firmness = 0; ///< 0..kFirmnessMost
         std::uint8_t firmPress = kFirmOff;
         std::uint8_t sprayWay = kSprayBar; ///< where a match's SPRAY is (kSpray*)
+#ifndef HLDS_CHILD
+        std::uint8_t lockWay = kLockColumn; ///< where LOCK is (kLock*)
+#endif
         /// CUSTOM: each action's buttons (kButton*; any of them does it).
         std::uint16_t keys[kActionCount] = {};
         /// The player has the long jump module: the screen has LONG JUMP. Not
@@ -215,9 +224,9 @@ namespace hldata
         /// ... or its microphones are open (online): TALK's button, pressed,
         /// mutes the player's or opens it again. (The touch screen keeps SPRAY.)
         bool openMic = false;
-        /// Lock-On may be used (its setting, and not in a match): out of a
-        /// mission too, SPRAY's place on the touch screen is LOCK, held; its
-        /// button is wherever the player put it.
+        /// Lock-On may be used (its setting, and not in a match): LOCK, held,
+        /// is where lockWay says on the touch screen; its button is wherever
+        /// the player put it.
         bool lock = false;
 #endif
 #if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
@@ -243,12 +252,22 @@ namespace hldata
         return match && (sprayWay == kSprayBar || talk);
     }
 
-    /// ... or LOCK in that place: played alone, but for a mission, whose
-    /// place it is SWITCH's.
+    /// ... or LOCK in that place, asked for there: played alone, but for a
+    /// mission, whose place it is SWITCH's.
     inline constexpr bool lockOnBar([[maybe_unused]] const ControlSettings &set, [[maybe_unused]] bool solo)
     {
 #ifndef HLDS_CHILD
-        return set.lock && !set.match && !solo;
+        return set.lock && set.lockWay == kLockBar && !set.match && !solo;
+#else
+        return false;
+#endif
+    }
+
+    /// ... or LOCK in the column (touchLayout's `lock`).
+    inline constexpr bool lockInColumn([[maybe_unused]] const ControlSettings &set)
+    {
+#ifndef HLDS_CHILD
+        return set.lock && set.lockWay == kLockColumn;
 #else
         return false;
 #endif
@@ -656,7 +675,8 @@ namespace hldata
 #endif
         const bool lockBar = lockOnBar(set, solo);
         const TouchLayout layout =
-            touchLayout(set.leftHanded, matchBar(set.match, set.sprayWay, talk || solo) || lockBar, set.jumpWalks, set.longJump);
+            touchLayout(set.leftHanded, matchBar(set.match, set.sprayWay, talk || solo) || lockBar, set.jumpWalks, set.longJump,
+                        lockInColumn(set));
         int dragX = 0, dragY = 0;   // its travel this frame, on the aim pad
         int stickX = 0, stickY = 0; // ... and how far it is from where it came down
         if (in.touching)
@@ -951,7 +971,7 @@ namespace hldata
 #ifndef HLDS_CHILD
         out.talkHeld = set.talk && (on(kActionTalk) || (state.touching && state.touch == kTouchSpray));
         out.micToggle = set.openMic && !set.talk && now(kActionTalk);
-        out.lockHeld = set.lock && (on(kActionLock) || (lockBar && state.touching && state.touch == kTouchSpray));
+        out.lockHeld = set.lock && (on(kActionLock) || (state.touching && (state.touch == kTouchLock || (lockBar && state.touch == kTouchSpray))));
 #endif
 #if HLDS_WATCHES
         if (watching)

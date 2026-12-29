@@ -156,6 +156,7 @@ namespace hlrt
             kSprayWay, ///< where a match's SPRAY is (kSpray*)
             kUseMarks, ///< brackets round what USE would take
             kLockOn,   ///< ... and Lock-On
+            kLockWay,  ///< ... and where its LOCK is (kLock*)
             kButtons,
             kTouchAim,
             kAimSpeed,
@@ -444,6 +445,9 @@ namespace hlrt
         using ui::uiText;
         const TextRef kFirmName[kFirmActions] = {opt::Off, opt::FirmFire, opt::FirmUse, opt::FirmJump, opt::FirmAltFire};
         const TextRef kSprayWayName[kSprayWays] = {opt::SprayBar, opt::SprayKey, opt::Off};
+#ifndef HLDS_CHILD
+        const TextRef kLockWayName[kLockWays] = {opt::LockColumn, opt::SprayBar, opt::LockKey};
+#endif
 
         // Where the rows are: the first page's are big and few, the
         // others' as many as the screen holds.
@@ -1512,6 +1516,7 @@ namespace hlrt
 #ifndef HLDS_CHILD
                                     {Kind::Value, kUseMarks, opt::RowUseMarks},
                                     {Kind::Value, kLockOn, opt::RowLockOn},
+                                    {Kind::Value, kLockWay, opt::RowLockWay},
 #endif
 #if !HLDS_WITH(DECAY) // (no spray in a mission; the last: noSpray)
                                     {Kind::Value, kSprayWay, opt::RowSprayWay},
@@ -2298,6 +2303,7 @@ namespace hlrt
 #ifndef HLDS_CHILD
             case kUseMarks: ui::putText(out, size, aidOn(settings.useMarks) ? opt::On : opt::Off); break;
             case kLockOn: ui::putText(out, size, aidOn(settings.lockOn) ? opt::On : opt::Off); break;
+            case kLockWay: ui::putText(out, size, kLockWayName[settings.lockWay % kLockWays]); break;
 #endif
             case kPadSide: ui::putText(out, size, settings.padTurns ? opt::PadTurn : opt::PadSidestep); break;
             case kPadUp: ui::putText(out, size, settings.padLooks ? opt::PadLook : opt::PadMove); break;
@@ -2367,6 +2373,7 @@ namespace hlrt
 #ifndef HLDS_CHILD
             case kUseMarks: return opt::HelpUseMarks.at;
             case kLockOn: return opt::HelpLockOn.at;
+            case kLockWay: return opt::HelpLockWay.at;
 #endif
             case kPadSide: return opt::HelpPadSide.at;
             case kPadUp: return opt::HelpPadUp.at;
@@ -2611,6 +2618,7 @@ namespace hlrt
 #ifndef HLDS_CHILD
             case kUseMarks: settings.useMarks = aidOn(settings.useMarks) ? kAidOff : kAidOn; return true;
             case kLockOn: settings.lockOn = aidOn(settings.lockOn) ? kAidOff : kAidOn; return true;
+            case kLockWay: cycle(settings.lockWay, kLockWays); return true;
 #endif
             case kFirmPress:
                 if (!Input::pressureSeen())
