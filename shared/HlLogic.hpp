@@ -4305,8 +4305,12 @@ namespace hldata
             // c1a3a's are, 2 units into each other. Then from where it is.
             // Found there, it rests, as the game's does; not found, it would
             // fall every frame onto the floor it stands on, never at rest and
-            // traced in full each time.)
-            if (floor.startSolid || (floor.fraction == 0 && floor.normal[2] < kFloorNormalZ))
+            // traced in full each time. And one whose large hull is in a
+            // brush's where it is, as c1a0's chair is in the monitor's by it,
+            // is in it up there as well: that is no floor to be raised to,
+            // or it goes up a look at a time till it stands on top.)
+            if (floor.startSolid ||
+                (floor.fraction == 0 && (floor.normal[2] < kFloorNormalZ || w.world->largeBrushes)))
                 floor = trace(middle, under);
             // (On it, not over it: one with floor a little way under it falls
             // to it -- as one does, picked up a unit when it is spawned.)

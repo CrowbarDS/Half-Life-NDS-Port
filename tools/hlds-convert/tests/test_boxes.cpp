@@ -1179,6 +1179,41 @@ namespace
               "ba_canal1b's crate stays on the walkway, neither up the raised floor nor over the edge");
     }
 
+    /// A box whose large hull is in another brush's from the start stays
+    /// where it was built: c1a0's chair by the monitor (it went up 8 units a
+    /// look till it stood on top, 37 up), c1a3's 82 x 70, one of c2a1's and
+    /// one of c2a3's. (By where its middle is.)
+    void testStaysPut(const char *dir, const char *map, int x, int y)
+    {
+        std::unique_ptr<Game> game = load(dir, map);
+        if (game == nullptr)
+            return;
+        Game &g = *game;
+        g.player.origin[2] += fxFromInt(6000); // (out of the way)
+        int box = -1;
+        for (const int b : boxesOf(g))
+        {
+            const MoverHull &h = g.movers[g.view.logic[b].brush];
+            if (std::abs(fxToInt((h.mins[0] + h.maxs[0]) / 2) - x) <= 2 && std::abs(fxToInt((h.mins[1] + h.maxs[1]) / 2) - y) <= 2)
+                box = b;
+        }
+        check(box >= 0, (std::string(map) + " has its box by another brush").c_str());
+        if (box < 0)
+            return;
+        const MoverHull &hull = g.movers[g.view.logic[box].brush];
+        const fx built = hull.mins[2];
+        fx most = 0;
+        FrameClock clock;
+        for (int n = 0; n < 300; ++n)
+        {
+            logicTick(g.logic, g.player, clock.ms(1));
+            g.drain();
+            most = std::max(most, std::abs(hull.mins[2] - built));
+        }
+        std::printf("test_boxes: %s's box at %d %d moved %.2f at most\n", map, x, y, static_cast<double>(most) / kFxOne);
+        check(most <= fxFromInt(2), "a box that starts in another brush's large hull stays where it was built");
+    }
+
     /// Opposing Force's of1a4b: the cart (152 x 210) on hidden rails 2 units
     /// wide over the pit. The engine meets a box that wide by its third hull
     /// at its lower corner, the rails as the world, and that hull makes a
@@ -1489,6 +1524,10 @@ int main()
     }
     testPullOnMap(dir);
     testLedge(dir);
+    testStaysPut(dir, "c1a0", -1051, -455);
+    testStaysPut(dir, "c1a3", -1416, -802);
+    testStaysPut(dir, "c2a1", -794, 154);
+    testStaysPut(dir, "c2a3", -512, -304);
     testFloating(dir, "c2a3");
     testFloating(dir, "c2a4a");
     pushedAbout(dir, "c1a2");
