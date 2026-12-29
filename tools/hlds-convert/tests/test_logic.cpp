@@ -624,6 +624,23 @@ namespace
         const double door[3] = {engineSize(built, 0), 0, 0};
         moverTravel(side, door, 6, move);
         check(move[0] == -58, "c1a1c's elevator door slides 58");
+        // (Not in the PlayStation 2 version: its drinks machines' buttons are
+        // 5 deep where the PC's are 3, lip 2, and both go in by 1. By the
+        // PC's size they went in by 3, into the wall behind.)
+        BspModel drink{};
+        drink.mins[1] = 1248;
+        drink.maxs[1] = 1251;
+        const double in[3] = {0, 1, 0};
+        const double pcButton[3] = {0, engineSize(drink, 1), 0};
+        moverTravel(in, pcButton, 2, move);
+        check(move[1] == 1, "a drinks button goes in by 1");
+        const auto edition = activeEdition;
+        activeEdition = kEditionPs2;
+        drink.maxs[1] = 1253;
+        const double discButton[3] = {0, engineSize(drink, 1), 0};
+        activeEdition = edition;
+        moverTravel(in, discButton, 2, move);
+        check(move[1] == 1, "... and the PlayStation 2 version's, two deeper, by the same");
     }
 
     void testCookedRecords()

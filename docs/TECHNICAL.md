@@ -3731,6 +3731,11 @@ common archive, reads its manifest, and loads its letters, pictures, saves and
 achievements. The one played last is started with (`SettingsData::halfLifePs2`),
 or the other if that one can't be read. The settings are the same for both.
 
+**How far its doors and buttons go.** By the PC's rule, the brush's size less 2
+and less its `lip`, but of the size as built: the PC's engine adds 2 to that
+size, this one doesn't (`engineSize`). By the PC's size, a drinks machine's
+button went into the wall behind it.
+
 **What its Half-Life has of its own** is a family of the program's
 (`kFamilyPs2`, `HlPs2.hpp`), in the ROM and loaded only with the maps that need
 it: the chargers and eye scanners that are models (`HlUnits.hpp`, Decay's), the

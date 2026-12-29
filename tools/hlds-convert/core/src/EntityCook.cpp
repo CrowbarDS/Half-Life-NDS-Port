@@ -3519,8 +3519,13 @@ namespace hlds
     {
         // (The engine's loader spreads every brush model's bounds by a unit
         // each way, and what a mover works out its travel from is that
-        // size: a door of 64 goes 64 less its lip, not 62.)
-        return double(model.maxs[axis]) - model.mins[axis] + 2;
+        // size: a door of 64 goes 64 less its lip, not 62. The PlayStation 2
+        // version's doesn't, with the same rule for the travel: there it
+        // goes 62, and the drinks machines' buttons are two units deeper
+        // than the PC's to go in the one unit those do. Any further, and
+        // they are in the wall behind them.)
+        const double spread = activeEdition == kEditionPs2 ? 0 : 2;
+        return double(model.maxs[axis]) - model.mins[axis] + spread;
     }
 
     void moverTravel(const double *direction, const double *size, double lip, double *out)
