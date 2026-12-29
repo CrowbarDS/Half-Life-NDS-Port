@@ -103,6 +103,10 @@ public:
     /// The pages filled in as it was, then gone through up to Ready, or the
     /// first that needs the player (a card not plugged in).
     void carryOn(const Unfinished &was);
+    /// The games on the card at `card` to be converted again, each with the
+    /// maps it has there (one no longer in the game's folder stays on it).
+    /// Gone through up to Ready, or the first page that needs the player.
+    void convertAgain(const QString &card);
     /// What was converted gone (a disc image's copy kept: the game, not
     /// what was made of it), and with it the note of an unfinished run.
     void clearConverted();
@@ -124,6 +128,8 @@ private:
     friend class InstallingPage;
     friend class FinishedPage;
     void showStep(int id);
+    /// From where it is up to Ready, or the first page that is not complete.
+    void goToReady(bool askLanguage);
     QString markerFile() const;
     void writeMarker(const QString &stage) const;
 

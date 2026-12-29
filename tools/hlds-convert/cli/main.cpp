@@ -16,6 +16,7 @@
 #include "HlUi.hpp"
 #include "BoxArt.hpp"
 #include "BundledRom.hpp"
+#include "CardState.hpp"
 #include "DiscImage.hpp"
 #include "Install.hpp"
 #include "RomHeader.hpp"
@@ -569,38 +570,29 @@ namespace
             std::printf("no console's program is built into this converter: copy %s yourself\n", install::kRomNames[0]);
             return 0;
         }
-        const std::filesystem::path data = cardRoot / "_nds" / "hl_nds" / "data";
+        install::Programs programs;
         for (int game = 0; game < install::kRomGames; ++game)
+            programs[static_cast<std::size_t>(game)] = install::bundledRom(game);
+        std::vector<install::ProgramPut> done;
+        std::string why;
+        const bool ok = install::putPrograms(cardRoot, device, programs, done, why);
+        for (const install::ProgramPut &one : done)
         {
-            const std::span<const std::uint8_t> rom = install::bundledRom(game);
-            const bool there = install::gamePlayableIn(data, game);
-            if (rom.empty() || !install::romWanted(game, device, there))
+            const char *const name = install::kRomNames[one.game];
+            if (!one.forDevice)
             {
-                if (!rom.empty() && there)
-                    std::printf("the console's program, %s: not for %s\n", install::kRomNames[game],
-                                install::deviceTitle(device));
+                std::printf("the console's program, %s: not for %s\n", name, install::deviceTitle(device));
                 continue;
             }
-            std::vector<std::uint8_t> made;
-            std::string why;
-            if (!install::romFor(rom, game, device, made, why))
-            {
-                std::fprintf(stderr, "error: the console's program: %s\n", why.c_str());
-                return 1;
-            }
-            // (With its game's own icon, if the converter made one: the
-            // ROM's own otherwise.)
-            std::vector<std::uint8_t> icon;
-            if (install::iconIn(data, game, icon) && !install::putIcon(made, icon, why))
-                std::printf("the console's program, %s: its own icon kept (%s)\n", install::kRomNames[game], why.c_str());
-            const install::RomPut put = install::putRom(made, cardRoot / install::kRomNames[game], why);
-            if (put == install::RomPut::Failed)
-            {
-                std::fprintf(stderr, "error: the console's program: %s\n", why.c_str());
-                return 1;
-            }
-            std::printf("the console's program, %s, for %s: %s\n", install::kRomNames[game], install::deviceTitle(device),
-                        put == install::RomPut::Same ? "already on the card" : "put on the card");
+            if (!one.iconNote.empty())
+                std::printf("the console's program, %s: its own icon kept (%s)\n", name, one.iconNote.c_str());
+            std::printf("the console's program, %s, for %s: %s\n", name, install::deviceTitle(device),
+                        one.put == install::RomPut::Same ? "already on the card" : "put on the card");
+        }
+        if (!ok)
+        {
+            std::fprintf(stderr, "error: the console's program: %s\n", why.c_str());
+            return 1;
         }
         if (!told)
             std::printf("  (--device dsi, 3ds, ds or emulator says which; on a 3DS, --device 3ds lets TWiLight Menu++\n"

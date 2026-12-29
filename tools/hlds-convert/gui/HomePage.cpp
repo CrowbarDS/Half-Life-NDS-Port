@@ -9,6 +9,8 @@
 #include <QVBoxLayout>
 #include <QVariant>
 
+#include "CardStatePage.hpp"
+#include "CardWatch.hpp"
 #include "Common.hpp"
 #include "Hub.hpp"
 #include "HlGame.hpp"
@@ -69,6 +71,21 @@ HomePage::HomePage(Hub *hub) : hub_(hub)
                 emit hub_->changed();
             });
 
+    card_ = new QFrame;
+    card_->setProperty("panel", true);
+    auto *cardLayout = new QVBoxLayout(card_);
+    cardTitle_ = wrapped();
+    cardTitle_->setStyleSheet(QStringLiteral("font-weight: 700;"));
+    cardLayout->addWidget(cardTitle_);
+    cardGames_ = wrapped();
+    cardGames_->setTextFormat(Qt::RichText);
+    cardLayout->addWidget(cardGames_);
+    auto *cardLook = new QPushButton(QStringLiteral("My card"));
+    cardLayout->addWidget(cardLook, 0, Qt::AlignLeft);
+    layout->addWidget(card_);
+    connect(cardLook, &QPushButton::clicked, hub_, [this] { hub_->show(Hub::Card); });
+    connect(hub_->cards(), &CardWatch::changed, this, &HomePage::showCard);
+
     layout->addWidget(wrapped(QStringLiteral(
         "Put Half-Life, Blue Shift, Opposing Force, Decay or They Hunger on your console's SD card, from your own copy of the games.")));
     install_ = new QPushButton(QStringLiteral("Install games on a card"));
@@ -77,6 +94,7 @@ HomePage::HomePage(Hub *hub) : hub_(hub)
     connect(install_, &QPushButton::clicked, hub_, [this] { hub_->show(Hub::Install); });
     layout->addStretch(1);
 
+    showCard();
     connect(hub_, &Hub::changed, this, &HomePage::refresh);
     connect(hub_, &Hub::progressed, this, [this](int permille, const QString &now)
             {
@@ -130,4 +148,22 @@ void HomePage::refresh()
     if (was.version != QLatin1String(hlds::kConverterVersion))
         text += QStringLiteral("<p>It was started by another version of this program: this one converts every map again.</p>");
     unfinishedText_->setText(text);
+}
+
+void HomePage::showCard()
+{
+    const CardWatch &watch = *hub_->cards();
+    card_->setVisible(!watch.card().isEmpty());
+    cardTitle_->setText(QStringLiteral("Your card (%1)").arg(watch.card()));
+    QString rows;
+    for (const hlds::install::CardGame &game : watch.games())
+    {
+        const char *colour = nullptr;
+        const QString state = CardStatePage::stateOf(game, colour);
+        rows += QStringLiteral("<tr><td><b>%1</b></td><td style='padding-left:16px; color:%2'>%3</td></tr>")
+                    .arg(CardStatePage::titleOf(game), QLatin1String(colour), state);
+    }
+    cardGames_->setText(!rows.isEmpty() ? QStringLiteral("<table cellspacing=3>%1</table>").arg(rows)
+                        : watch.read()  ? QStringLiteral("None of the games is on it yet.")
+                                        : QStringLiteral("Looking at the card..."));
 }

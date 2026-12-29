@@ -2,11 +2,15 @@
 
 // What the window's pages share: its colours, and how they say things.
 
+#include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QThread>
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
+#include <utility>
 
 class QApplication;
 class QIcon;
@@ -45,4 +49,19 @@ namespace common
     QString gameTitle(int game);
     /// "a", "a and b", "a, b and c".
     QString listed(const QStringList &items);
+
+    /// `work` on a thread of its own, then what it gave to `done`, back on
+    /// the window's -- unless `owner` is gone by then.
+    template <typename Work, typename Done>
+    void runApart(QObject *owner, Work work, Done done)
+    {
+        using Result = decltype(work());
+        auto result = std::make_shared<Result>();
+        QThread *thread = QThread::create([work = std::move(work), result]() mutable { *result = work(); });
+        // (Its end is told to `owner`, on whose thread this then runs.)
+        QObject::connect(thread, &QThread::finished, owner,
+                         [result, done = std::move(done)]() mutable { done(std::move(*result)); });
+        QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+        thread->start();
+    }
 }

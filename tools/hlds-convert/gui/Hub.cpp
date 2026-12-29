@@ -9,6 +9,8 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
+#include "CardStatePage.hpp"
+#include "CardWatch.hpp"
 #include "Common.hpp"
 #include "HelpPage.hpp"
 #include "HomePage.hpp"
@@ -19,6 +21,7 @@ using namespace common;
 
 Hub::Hub(const QString &cache, QWidget *parent) : QWidget(parent), cache_(cache)
 {
+    cards_ = new CardWatch(this);
     setWindowTitle(QString::fromLatin1(kProgramName));
     resize(960, 640);
     auto *across = new QHBoxLayout(this);
@@ -47,7 +50,7 @@ Hub::Hub(const QString &cache, QWidget *parent) : QWidget(parent), cache_(cache)
     title->setStyleSheet(QStringLiteral("font-size: 15pt; font-weight: 700; padding: 0 17px 14px 17px;"));
     column->addWidget(title);
     menu_ = new QButtonGroup(this);
-    static constexpr const char *kNames[PageCount] = {"Home", "Install games", "Help", "Settings"};
+    static constexpr const char *kNames[PageCount] = {"Home", "Install games", "My card", "Help", "Settings"};
     for (int n = 0; n < PageCount; ++n)
     {
         buttons_[n] = new QPushButton;
@@ -74,6 +77,7 @@ Hub::Hub(const QString &cache, QWidget *parent) : QWidget(parent), cache_(cache)
     auto *home = new HomePage(this);
     pages_->addWidget(home);
     pages_->addWidget(installPage_);
+    pages_->addWidget(new CardStatePage(this));
     pages_->addWidget(new HelpPage);
     pages_->addWidget(new SettingsPage(this));
     connect(menu_, &QButtonGroup::idClicked, this, [this](int id) { show(static_cast<Page>(id)); });
@@ -84,6 +88,25 @@ void Hub::show(Page page)
 {
     buttons_[page]->setChecked(true);
     pages_->setCurrentIndex(page);
+    watch();
+}
+
+void Hub::watch()
+{
+    const int page = pages_->currentIndex();
+    cards_->look(isVisible() && (page == Home || page == Card));
+}
+
+void Hub::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    watch();
+}
+
+void Hub::hideEvent(QHideEvent *event)
+{
+    QWidget::hideEvent(event);
+    watch();
 }
 
 void Hub::newInstaller()
@@ -111,6 +134,7 @@ void Hub::newInstaller()
     connect(installer_, &Installer::installDone, this, [this](bool)
             {
                 emit changed();
+                cards_->again();
                 if (closing_)
                     close();
             });
@@ -134,6 +158,22 @@ void Hub::carryOn()
     installer_->carryOn(was);
 }
 
+void Hub::convertAgain()
+{
+    if (installer_->running() || writing_ || cards_->card().isEmpty())
+        return;
+    newInstaller();
+    show(Install);
+    installer_->convertAgain(cards_->card());
+}
+
+void Hub::setWriting(bool writing)
+{
+    writing_ = writing;
+    // (The Install page would let one begin.)
+    installPage_->setEnabled(!writing);
+}
+
 void Hub::clearCache()
 {
     if (installer_->running())
@@ -146,6 +186,12 @@ void Hub::clearCache()
 
 void Hub::closeEvent(QCloseEvent *event)
 {
+    // (It takes seconds, and says so.)
+    if (writing_)
+    {
+        event->ignore();
+        return;
+    }
     // A run going on is stopped, not abandoned: the window goes when it has.
     if (installer_->running())
     {

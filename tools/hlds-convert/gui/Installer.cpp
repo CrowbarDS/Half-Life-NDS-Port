@@ -1179,7 +1179,11 @@ private:
                                                                      static_cast<int>(std::count_if(there.begin(), there.end(), [&](const std::string &m)
                                                                                                     { return std::find(chosen.begin(), chosen.end(), m) != chosen.end(); }))
                                                                : 0;
-                line = mode == CardMode::Add ? QStringLiteral("%1 (%2 maps added, %3 others on the card stay)").arg(gameTitle(g)).arg(count).arg(stay)
+                const bool allThere = std::all_of(chosen.begin(), chosen.end(), [&](const std::string &m) { return was.count(m) != 0; });
+                line = mode == CardMode::Add && allThere
+                           ? (stay == 0 ? QStringLiteral("%1 (its %2 maps, converted again)").arg(gameTitle(g)).arg(count)
+                                        : QStringLiteral("%1 (%2 maps converted again, %3 others on the card stay)").arg(gameTitle(g)).arg(count).arg(stay))
+                       : mode == CardMode::Add ? QStringLiteral("%1 (%2 maps added, %3 others on the card stay)").arg(gameTitle(g)).arg(count).arg(stay)
                        : replaced == 0       ? QStringLiteral("%1 (%2 maps)").arg(gameTitle(g)).arg(count)
                                              : QStringLiteral("%1 (%2 maps, in place of the %3 others on the card)").arg(gameTitle(g)).arg(count).arg(replaced);
             }
@@ -1747,15 +1751,55 @@ void Installer::carryOn(const Unfinished &was)
         }
     }
     // Each page as it was, up to Ready, unless one needs the player.
+    goToReady(false);
+}
+
+void Installer::goToReady(bool askLanguage)
+{
     if (currentId() == -1)
         restart();
     while (currentId() < Ready && currentPage() != nullptr && currentPage()->isComplete())
     {
         const int at = currentId();
+        // (What language the card was converted in, it does not say.)
+        if (askLanguage && at == Game && !hlds::gameLanguages(game_.toStdWString()).empty())
+            break;
         next();
         if (currentId() == at)
             break;
     }
+}
+
+void Installer::convertAgain(const QString &card)
+{
+    game_ = QSettings().value(QStringLiteral("game")).toString();
+    if (!checkGame(game_.toStdWString()).ok)
+        game_.clear();
+    card_ = card;
+    confirmedCard_ = card;
+    preset_.clear();
+    presetParts_ = 0;
+    presetMapsOn_ = true;
+    const bool ps2 = !game_.isEmpty() && hlds::isPs2Copy(game_.toStdWString());
+    for (int g = 0; g < hldata::kGameCount; ++g)
+    {
+        presetMaps_[g].clear();
+        // (Added, not in place of the others: one this computer's copy of
+        // the game has not got is then kept as it is.)
+        presetModes_[g] = CardMode::Add;
+        for (const std::string &map : mapsOnCard(card.toStdWString(), placeOf(g, ps2)))
+        {
+            presetMaps_[g] << QString::fromStdString(map);
+            if (g == hldata::kGameHalfLife)
+                presetParts_ |= 1 << static_cast<int>(partOfMap(map));
+        }
+        // (An empty choice would be every game: a name no game has.)
+        if (!presetMaps_[g].isEmpty())
+            preset_ << QLatin1String(hldata::gameInfo(static_cast<hldata::GameId>(g)).steamDir);
+    }
+    if (preset_.isEmpty())
+        preset_ << QStringLiteral("-");
+    goToReady(true);
 }
 
 void Installer::clearConverted()

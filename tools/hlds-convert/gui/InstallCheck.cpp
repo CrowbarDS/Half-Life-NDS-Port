@@ -25,8 +25,11 @@
 #include <QApplication>
 #include <QDir>
 #include <QEventLoop>
+#include <QFile>
+#include <QFileInfo>
 #include <QPixmap>
 #include <QPushButton>
+#include <QSettings>
 #include <QThread>
 #include <QTime>
 #include <QTimer>
@@ -35,21 +38,64 @@
 
 #include <clocale>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <functional>
 
+#include "CardStatePage.hpp"
+#include "CardWatch.hpp"
 #include "Common.hpp"
+#include "HlManifest.hpp"
 #include "Hub.hpp"
 #include "InstallWorker.hpp"
 #include "Installer.hpp"
 #include "MapChoice.hpp"
+#include "SaveBackup.hpp"
 #include "hlds/Converter.hpp"
 
 namespace
 {
+    /// Two games on a card, their maps' names alone: one of this version, one
+    /// of an older format; and a player's save.
+    void makeCard(const QString &card)
+    {
+        const std::filesystem::path data = std::filesystem::path(card.toStdWString()) / "_nds" / "hl_nds" / "data";
+        const auto put = [](const std::filesystem::path &file, const std::vector<std::uint8_t> &bytes)
+        {
+            std::filesystem::create_directories(file.parent_path());
+            std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        };
+        hldata::Manifest manifest;
+        manifest.converterVersion = hlds::kConverterVersion;
+        put(data / "manifest.bin", hldata::writeManifest(manifest));
+        for (const char *map : {"c0a0", "c0a0a", "crossfire"})
+            put(data / "maps" / (std::string(map) + ".npac"), {1});
+        manifest.converterVersion = "v0.7.0";
+        std::vector<std::uint8_t> older = hldata::writeManifest(manifest);
+        hldata::ManifestHeader header;
+        std::memcpy(&header, older.data(), sizeof(header));
+        --header.levelVersion;
+        std::memcpy(older.data(), &header, sizeof(header));
+        put(data / "bshift" / "manifest.bin", older);
+        put(data / "bshift" / "maps" / "ba_tram1.npac", {1});
+        put(data / "saves" / "save1.sav", {1, 2, 3});
+        put(data / "settings.dat", {4});
+    }
+
     int checkHub(const QString &shots, const QString &cache, const QString &card, const QString &maps)
     {
         QTextStream out(stdout);
         QDir().mkpath(shots);
         Hub hub(cache);
+        // (A card made up for the test: never one that is plugged in.)
+        const QString made = QFileInfo(cache).absoluteFilePath() + QStringLiteral("/made-card");
+        const QString kept = QFileInfo(cache).absoluteFilePath() + QStringLiteral("/made-backups");
+        QDir(made).removeRecursively();
+        QDir(kept).removeRecursively();
+        makeCard(made);
+        hub.cards()->fix(made);
+        CardStatePage::setBackupFolder(kept);
+        QSettings().setValue(QStringLiteral("device"), QStringLiteral("dsi"));
         hub.show();
         int failed = 0;
         const auto check = [&](bool ok, const char *what)
@@ -62,7 +108,50 @@ namespace
             QApplication::processEvents();
             hub.grab().save(QStringLiteral("%1/hub-%2.png").arg(shots, QLatin1String(name)));
         };
+        // (What is done on a thread, waited for.)
+        const auto until = [&](const std::function<bool()> &there)
+        {
+            for (int n = 0; n < 500 && !there(); ++n)
+            {
+                QApplication::processEvents();
+                QThread::msleep(10);
+            }
+            QApplication::processEvents();
+            return there();
+        };
+        const auto press = [&](const char *name)
+        {
+            for (QPushButton *button : hub.findChildren<QPushButton *>())
+            {
+                if (button->isVisible() && button->isEnabled() && button->text() == QLatin1String(name))
+                {
+                    button->click();
+                    return true;
+                }
+            }
+            return false;
+        };
+        check(until([&] { return hub.cards()->read(); }) && hub.cards()->games().size() == 2, "the card's two games read");
         shot("1-home");
+        hub.show(Hub::Card);
+        shot("1-card");
+        const bool built = !CardWatch::programs()[0].empty();
+        check(press("Update the program") == built, "its programs can be updated, if there are any");
+        if (built)
+        {
+            const QString rom = made + QLatin1Char('/') + QLatin1String(hlds::install::kRomNames[0]);
+            check(until([&] { return hub.cards()->read() && !hub.cards()->games().empty() &&
+                                     hub.cards()->games()[0].program == hlds::install::ProgramIs::Same; }) &&
+                      QFileInfo(rom).size() == static_cast<qint64>(CardWatch::programs()[0].size()),
+                  "... and are on it");
+        }
+        const QString save = made + QStringLiteral("/_nds/hl_nds/data/saves/save1.sav");
+        check(press("Back up now") && until([&] { return hlds::install::backupsIn(kept.toStdWString()).size() == 1; }), "its saves kept");
+        shot("1-card-after");
+        std::string why;
+        QFile::remove(save);
+        const std::vector<hlds::install::Backup> backups = hlds::install::backupsIn(kept.toStdWString());
+        check(!backups.empty() && hlds::install::restoreSaves(backups[0].folder, made.toStdWString(), why) && QFile::exists(save), "... and put back");
         hub.show(Hub::Install);
         shot("2-install");
         check(!hub.installer()->isWindow() && hub.installer()->isVisible(), "the installer is inside the hub");
@@ -83,6 +172,16 @@ namespace
         // (The cache is measured on a thread.)
         QThread::msleep(300);
         shot("6-settings");
+        // The card's games to be converted again: chosen, as they are on it.
+        hub.show(Hub::Card);
+        const bool haveGame = hlds::install::checkGame(QSettings().value(QStringLiteral("game")).toString().toStdWString()).ok;
+        check(press("Convert again..."), "convert again");
+        shot("7-convert-again");
+        if (haveGame)
+            check(hub.installer()->currentId() >= Installer::Game && hub.installer()->cardFolder() == made, "... goes on by itself, for that card");
+        out << "convert again: page " << hub.installer()->currentId() << ", maps " << hub.installer()->chosenMapCount() << Qt::endl;
+        hub.installer()->button(QWizard::CancelButton)->click();
+        QApplication::processEvents();
         const bool was = hub.installer()->unfinished().found;
         if (was)
         {
@@ -94,6 +193,7 @@ namespace
         if (!card.isEmpty())
         {
             hub.show(Hub::Install);
+            QSettings().remove(QStringLiteral("choice"));
             Installer &wizard = *hub.installer();
             wizard.limitMaps(maps.split(QLatin1Char(',')));
             wizard.presetGames({QStringLiteral("valve")});

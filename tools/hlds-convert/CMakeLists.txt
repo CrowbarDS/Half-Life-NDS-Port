@@ -140,7 +140,8 @@ endif()
 # out without it; one that then has nothing left to check returns 77: skipped.
 # ---------------------------------------------------------------------------
 # The installer's decisions: no Qt either, and tested with the rest.
-add_library(hlds_install STATIC install/Install.cpp install/BoxArt.cpp install/DiscImage.cpp install/RomHeader.cpp)
+add_library(hlds_install STATIC install/Install.cpp install/BoxArt.cpp install/CardState.cpp install/DiscImage.cpp
+    install/Release.cpp install/RomHeader.cpp install/SaveBackup.cpp)
 target_include_directories(hlds_install PUBLIC install
     PRIVATE "${REPO_ROOT}/shared" # (HlGame.hpp: which games, in which folders)
     "${REPO_ROOT}/thirdparty") # (stb/stb_image.h: Steam's covers are JPEG files)
@@ -206,6 +207,12 @@ if(HLDS_BUILD_TESTS)
     target_link_libraries(test_install PRIVATE hlds_install)
     target_include_directories(test_install PRIVATE "${REPO_ROOT}/shared") # (HlIcon.hpp)
     add_test(NAME test_install COMMAND test_install)
+    # What the hub decides: a card's state, its saves kept, the versions.
+    add_executable(test_hub tests/test_hub.cpp)
+    target_compile_options(test_hub PRIVATE ${HLDS_TEST_OPTIMISE})
+    target_link_libraries(test_hub PRIVATE hlds_install)
+    target_include_directories(test_hub PRIVATE "${REPO_ROOT}/shared")
+    add_test(NAME test_hub COMMAND test_hub)
     # The game on a disc image; and, where a tool that makes them is found, an
     # image of that tool's read too.
     add_executable(test_disc tests/test_disc.cpp)

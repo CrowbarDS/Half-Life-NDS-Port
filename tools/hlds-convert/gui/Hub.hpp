@@ -9,12 +9,11 @@
 
 #include "Installer.hpp"
 
+class CardWatch;
 class QButtonGroup;
 class QPushButton;
 class QStackedWidget;
 class QVBoxLayout;
-class HomePage;
-class SettingsPage;
 
 class Hub : public QWidget
 {
@@ -24,6 +23,7 @@ public:
     {
         Home,
         Install,
+        Card,
         Help,
         Settings,
         PageCount,
@@ -31,6 +31,8 @@ public:
     /// `cache`: the converter's cache folder, in place of the user's own
     /// (hlds-install-check).
     explicit Hub(const QString &cache = {}, QWidget *parent = nullptr);
+    /// The card Home and My card show.
+    CardWatch *cards() const { return cards_; }
 
     void show(Page page);
     using QWidget::show;
@@ -39,6 +41,11 @@ public:
     Installer *installer() const { return installer_; }
     /// The Install page, with the unfinished run carried on.
     void carryOn();
+    /// The Install page, with every game of that card and its maps chosen,
+    /// to be converted again.
+    void convertAgain();
+    /// My card is writing to it: no installation begins, and the window stays.
+    void setWriting(bool writing);
     /// What was converted, of an unfinished run or a finished one, deleted
     /// from this computer. Not while a run is going on.
     void clearCache();
@@ -50,12 +57,17 @@ signals:
     void progressed(int permille, const QString &now);
 
 protected:
+    void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
 
 private:
     void newInstaller();
+    void watch();
 
     QString cache_;
+    CardWatch *cards_ = nullptr;
+    bool writing_ = false;
     QButtonGroup *menu_ = nullptr;
     QPushButton *buttons_[PageCount] = {};
     QStackedWidget *pages_ = nullptr;

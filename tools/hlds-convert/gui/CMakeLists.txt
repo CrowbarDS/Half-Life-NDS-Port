@@ -1,4 +1,8 @@
 set(HLDS_INSTALLER_SOURCES
+    CardStatePage.cpp
+    CardStatePage.hpp
+    CardWatch.cpp
+    CardWatch.hpp
     Common.cpp
     Common.hpp
     Detect.cpp
