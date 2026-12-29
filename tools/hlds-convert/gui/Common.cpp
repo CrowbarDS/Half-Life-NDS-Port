@@ -39,6 +39,10 @@ namespace common
         // rest is Fusion's, in the palette above.)
         app.setStyleSheet(QStringLiteral(
             "QPushButton { padding: 6px 14px; }"
+            "QCheckBox::indicator { width: 12px; height: 12px; border: 1px solid #a29d90; background: #0b0b0a; }"
+            "QCheckBox::indicator:checked { background: #ff9b1a; border-color: #ff9b1a; }"
+            "QCheckBox::indicator:disabled { border-color: #34352f; }"
+            "QCheckBox::indicator:checked:disabled { background: #6f6b62; }"
             "QPushButton[main=\"true\"] { background: #ff9b1a; color: #1a1004; border: 0; padding: 9px 18px; font-weight: 700; }"
             "QPushButton[main=\"true\"]:hover { background: #ffb547; }"
             "QPushButton[main=\"true\"]:focus { border: 2px solid #e9e3d4; padding: 7px 16px; }"

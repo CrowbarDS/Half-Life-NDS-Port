@@ -1,6 +1,7 @@
 #pragma once
 
-// The project's releases: which of two versions is the newer.
+// The project's releases: which of two versions is the newer, what a
+// release's files are called, and what they must sum to.
 
 #include <string>
 
@@ -20,4 +21,11 @@ namespace hlds::install
     /// Below 0: `a` is older than `b`; above 0: newer; 0: the same, or one of
     /// them is no version.
     int compareVersions(const std::string &a, const std::string &b);
+
+    /// A release's file for one package ("windows-x64-setup.exe"), as
+    /// .github/workflows/bundle.yml names it; empty if `tag` is no version.
+    std::string releaseFile(const std::string &tag, const std::string &package);
+    /// The SHA-256 a release's SHA256SUMS.txt gives for `file`, in lower
+    /// case; empty if it gives none, or no whole one.
+    std::string sumOf(const std::string &sums, const std::string &file);
 } // namespace hlds::install

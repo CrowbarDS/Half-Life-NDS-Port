@@ -15,6 +15,7 @@ class QButtonGroup;
 class QPushButton;
 class QStackedWidget;
 class QVBoxLayout;
+class Updater;
 
 class Hub : public QWidget
 {
@@ -37,6 +38,7 @@ public:
     CardWatch *cards() const { return cards_; }
     /// Who is playing, for Home, Online and the menu.
     OnlineWatch *online() const { return online_; }
+    Updater *updater() const { return updater_; }
 
     void show(Page page);
     using QWidget::show;
@@ -50,6 +52,8 @@ public:
     void convertAgain();
     /// My card is writing to it: no installation begins, and the window stays.
     void setWriting(bool writing);
+    /// A card is being written to, or an installation is going on.
+    bool busy() const { return writing_ || installer_->running(); }
     /// What was converted, of an unfinished run or a finished one, deleted
     /// from this computer. Not while a run is going on.
     void clearCache();
@@ -72,6 +76,7 @@ private:
     QString cache_;
     CardWatch *cards_ = nullptr;
     OnlineWatch *online_ = nullptr;
+    Updater *updater_ = nullptr;
     bool writing_ = false;
     QButtonGroup *menu_ = nullptr;
     QPushButton *buttons_[PageCount] = {};

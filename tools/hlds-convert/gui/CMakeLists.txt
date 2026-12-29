@@ -28,6 +28,10 @@ set(HLDS_INSTALLER_SOURCES
     OnlineWatch.hpp
     SettingsPage.cpp
     SettingsPage.hpp
+    UpdatePanel.cpp
+    UpdatePanel.hpp
+    Updater.cpp
+    Updater.hpp
 )
 
 # (Qt 5 has neither qt_standard_project_setup nor qt_add_executable: the plain

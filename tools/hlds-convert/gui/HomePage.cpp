@@ -14,6 +14,7 @@
 #include "Common.hpp"
 #include "Hub.hpp"
 #include "OnlineWatch.hpp"
+#include "UpdatePanel.hpp"
 #include "HlGame.hpp"
 #include "hlds/Converter.hpp"
 
@@ -27,6 +28,8 @@ HomePage::HomePage(Hub *hub) : hub_(hub)
     auto *title = new QLabel(QStringLiteral("Half-Life on your DS"));
     title->setStyleSheet(QStringLiteral("font-size: 20pt; font-weight: 700;"));
     layout->addWidget(title);
+
+    layout->addWidget(new UpdatePanel(hub_));
 
     run_ = new QFrame;
     run_->setProperty("notice", true);

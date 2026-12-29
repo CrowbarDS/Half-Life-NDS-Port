@@ -95,4 +95,35 @@ namespace hlds::install
             return pre;
         return x.ahead < y.ahead ? -1 : x.ahead > y.ahead ? 1 : 0;
     }
+
+    std::string releaseFile(const std::string &tag, const std::string &package)
+    {
+        // (It goes into a file's name and an address: nothing but what a tag
+        // is made of.)
+        const bool plain = std::all_of(tag.begin(), tag.end(), [](unsigned char c)
+                                       { return (c < 0x80 && std::isalnum(c) != 0) || c == '.' || c == '-'; });
+        return plain && versionOf(tag).ok ? "hlds-convert-" + tag + "-" + package : std::string();
+    }
+
+    std::string sumOf(const std::string &sums, const std::string &file)
+    {
+        constexpr std::size_t kDigits = 64;
+        for (std::size_t at = 0; at < sums.size();)
+        {
+            const std::size_t end = std::min(sums.find('\n', at), sums.size());
+            std::string line = sums.substr(at, end - at);
+            at = end + 1;
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            // "<sum>  <file>", or "<sum> *<file>".
+            if (file.empty() || line.size() != kDigits + 2 + file.size() || line[kDigits] != ' ' ||
+                (line[kDigits + 1] != ' ' && line[kDigits + 1] != '*') || line.compare(kDigits + 2, file.size(), file) != 0)
+                continue;
+            std::string sum = line.substr(0, kDigits);
+            for (char &c : sum)
+                c = c >= 'A' && c <= 'F' ? static_cast<char>(c - 'A' + 'a') : c;
+            return std::all_of(sum.begin(), sum.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }) ? sum : std::string();
+        }
+        return {};
+    }
 } // namespace hlds::install

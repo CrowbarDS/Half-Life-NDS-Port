@@ -67,6 +67,21 @@ namespace
         check(whole.ok && whole.number[1] == 8 && whole.pre == "rc.1" && whole.ahead == 12, "a version in its parts");
     }
 
+    void testReleaseFiles()
+    {
+        check(releaseFile("v0.8.0", "windows-x64-setup.exe") == "hlds-convert-v0.8.0-windows-x64-setup.exe", "a release's file");
+        for (const char *none : {"", "unknown", "v1.2.3/../x", "v1.2.3-a b", "v1.2.3-\xc3\xa9"})
+            check(releaseFile(none, "x").empty(), "no file of what is no version");
+        const std::string one(64, 'a'), two = "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef";
+        const std::string sums = one + "  hlds-convert-v0.8.0-a.zip\n" + two + " *hlds-convert-v0.8.0-b.zip\r\nshort  c.zip\n" + std::string(64, 'z') + "  d.zip\n" + one + "  last";
+        check(sumOf(sums, "hlds-convert-v0.8.0-a.zip") == one, "a file's sum");
+        check(sumOf(sums, "hlds-convert-v0.8.0-b.zip") == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "... in lower case");
+        check(sumOf(sums, "last") == one, "... of a last line with no end");
+        for (const char *none : {"", "a.zip", "c.zip", "d.zip", "hlds-convert-v0.8.0-a.zi"})
+            check(sumOf(sums, none).empty(), "no sum");
+        check(sumOf("", "a.zip").empty(), "no sums at all");
+    }
+
     void testMapNames()
     {
         check(mapNamed(hldata::nameHash("crossfire")) == "crossfire" && mapNamed(hldata::nameHash("op4ctf_dam")) == "op4ctf_dam", "a game's own map");
@@ -246,6 +261,7 @@ int main()
     std::error_code ec;
     fs::remove_all(root, ec);
     testVersions();
+    testReleaseFiles();
     testMapNames();
     testCard(root / "card");
     testSaves(root / "saves");

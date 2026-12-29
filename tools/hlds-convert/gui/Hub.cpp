@@ -1,5 +1,6 @@
 #include "Hub.hpp"
 
+#include <QApplication>
 #include <QButtonGroup>
 #include <QCloseEvent>
 #include <QDir>
@@ -17,6 +18,7 @@
 #include "OnlinePage.hpp"
 #include "OnlineWatch.hpp"
 #include "SettingsPage.hpp"
+#include "Updater.hpp"
 #include "hlds/Converter.hpp"
 
 using namespace common;
@@ -25,6 +27,9 @@ Hub::Hub(const QString &cache, QWidget *parent) : QWidget(parent), cache_(cache)
 {
     cards_ = new CardWatch(this);
     online_ = new OnlineWatch(this);
+    updater_ = new Updater(this);
+    updater_->busy = [this] { return busy(); };
+    connect(updater_, &Updater::replaced, qApp, &QCoreApplication::quit);
     setWindowTitle(QString::fromLatin1(kProgramName));
     resize(960, 640);
     auto *across = new QHBoxLayout(this);
@@ -111,6 +116,7 @@ void Hub::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
     watch();
+    updater_->daily();
 }
 
 void Hub::hideEvent(QHideEvent *event)
@@ -180,6 +186,7 @@ void Hub::convertAgain()
 void Hub::setWriting(bool writing)
 {
     writing_ = writing;
+    emit changed();
     // (The Install page would let one begin.)
     installPage_->setEnabled(!writing);
 }
