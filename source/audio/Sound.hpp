@@ -346,6 +346,10 @@ namespace hlrt
         /// Left free past a clip copied in from the Expansion Pak while
         /// playing: a few at once (lazySlots), each let go when it is over.
         static constexpr std::size_t kPakLateKeep = 64 * 1024;
+        /// ... and what there must be for a word read off the card. Less than
+        /// what a map's sounds leave of a DS's heap (main.cpp's kPlayReserve):
+        /// with more, nobody would say a thing in a map that fills it.
+        static constexpr std::size_t kWordRoom = 112 * 1024;
         /// (Twice as many with an Expansion Pak: lazySlots.)
         static constexpr int kLazyClips = 8;
         int lazyClip_[kLazyClips] = {-1, -1, -1, -1, -1, -1, -1, -1};
@@ -405,7 +409,8 @@ namespace hlrt
         int stemsHave_ = 0;
         char stems_[kStemWindow][hldata::kCommonStemBytes] = {};
         /// Whether the heap has room to read sound `index` while playing.
-        bool lateRoom(int index) const;
+        /// (`word`: one of a spoken line's, let go as soon as it is said.)
+        bool lateRoom(int index, bool word = false) const;
         LoadStats stats_;
         bool prepared_ = false;
         bool *kept_ = nullptr; ///< between prepare() and load(): which are the map's

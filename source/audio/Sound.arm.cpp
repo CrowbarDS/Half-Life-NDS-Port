@@ -615,14 +615,15 @@ namespace hlrt
         return true;
     }
 
-    bool Sound::lateRoom(int index) const
+    bool Sound::lateRoom(int index, bool word) const
     {
         // Off the card, a clip is read whole while play goes on: it is only
-        // tried with plenty of room. From the Pak it is copied in a moment,
-        // so play's own reserve is all it must leave.
+        // tried with plenty of room (a word with less: kWordRoom). From the
+        // Pak it is copied in a moment, so play's own reserve is all it must
+        // leave.
         const std::uint8_t *copy = pakCopy(index);
         if (copy == nullptr)
-            return global.heapHeadroom() >= 200 * 1024;
+            return global.heapHeadroom() >= (word ? kWordRoom : 200 * 1024);
         SoundHeader header;
         std::memcpy(&header, copy, sizeof(header));
         return global.heapHeadroom() >= header.dataBytes + kPakLateKeep;
@@ -1400,9 +1401,9 @@ namespace hlrt
             return;
         // (No room for it: the effects read lazily, and over, give way to
         // the voice, one at a time, before the word is left out.)
-        bool room = lateRoom(index);
+        bool room = lateRoom(index, true);
         while (!room && lazyLetGo())
-            room = lateRoom(index);
+            room = lateRoom(index, true);
         if (!room)
         {
             ++stats_.lateSkippedRoom;
