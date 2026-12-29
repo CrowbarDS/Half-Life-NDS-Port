@@ -25,10 +25,8 @@ namespace hlrt
     namespace
     {
         /// Read a piece of this a frame (a 3 MB map in some six seconds). One
-        /// long, not many short: while the DSi's SD answers a read, some
-        /// 1.7 ms however short, the ARM7 does no sound, which has 11 to
-        /// 15 ms in hand, the music's own reads among them. (Eight of 2 KB:
-        /// the lobby's music broke up for as long as they went on.)
+        /// long, not many short: the DSi's SD takes some 1.7 ms to answer a
+        /// read, however short, and slow cards far longer; the frame waits.
         constexpr int kRead = static_cast<int>(kCardPiece);
         // (All of it in the DSi's memory: a DS has none of this. Nothing here
         // with a constructor -- they run on a DS too; TWL_BSS is cleared.)

@@ -1331,9 +1331,12 @@ Milestone 11, "levels of detail".
   track has the long ring, read in the frame: a lobby plays it while files
   are sent, read and written. Whatever a lobby reads whole, for its checksum
   (the match's map, the files for the guests), it reads one piece of a frame:
-  the ARM7 does no sound while the DSi's SD answers, some 1.7 ms for the
-  shortest read, and eight of those a frame broke the music up. In a map a
-  card the ARM9 reads keeps the short ring, since 8 KB is much for one frame.
+  the DSi's SD takes some 1.7 ms to answer the shortest read, and some cards
+  far longer. The ARM7 goes on with the sound meanwhile, which takes our
+  patch to libnds (`docker/blocksds-libnds-sdmmc-wait.patch`): its driver
+  halted the processor until the card answered, and the music broke up on
+  each read longer than the pipeline is ahead. In a map a card the ARM9
+  reads keeps the short ring, since 8 KB is much for one frame.
   A DS has the short one alone, and its lobby is silent; so is one whose
   players may talk, for the microphones.
 - The pipeline (`arm7/source/Pipeline.arm.cpp`): the console's own mixer

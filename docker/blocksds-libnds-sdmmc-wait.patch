@@ -1,0 +1,68 @@
+diff --git a/source/arm7/tmio.twl.c b/source/arm7/tmio.twl.c
+--- a/source/arm7/tmio.twl.c
++++ b/source/arm7/tmio.twl.c
+@@ -5,6 +5,7 @@
+ 
+ #include <stdatomic.h>
+ #include <nds.h>
++#include <nds/cothread.h>
+ #include <stdio.h>
+ 
+ 
+@@ -31,6 +32,16 @@
+     return portNum / 2;
+ }
+ 
++// Wait for the next interrupt of a controller, letting other threads run in the
++// meantime. A card can take many milliseconds to answer: halting the CPU here
++// would stop every thread of lower priority than this one for as long. If the
++// interrupt has happened between the last time the caller has checked the state
++// of the controller and this call, the call returns right away.
++static void waitForInterrupt(const Tmio *const regs)
++{
++    cothread_yield_irq_aux(regs == getTmioRegs(0) ? IRQ_SDMMC : IRQ_SDIO);
++}
++
+ static void tmio1Isr(void) // SD/eMMC.
+ {
+     Tmio *const regs = getTmioRegs(0);
+@@ -241,7 +252,7 @@
+             }
+             else
+             {
+-                swiHalt();
++                waitForInterrupt(regs);
+             }
+         }
+     }
+@@ -287,7 +298,7 @@
+             }
+             else
+             {
+-                swiHalt();
++                waitForInterrupt(regs);
+             }
+         }
+     }
+@@ -318,10 +329,10 @@
+ 
+     // TODO: Benchmark if this order is ideal?
+     // Response end comes immediately after the
+-    // command so we need to check before __wfi().
++    // command so we need to check before waiting.
+     // On error response end still fires.
+     while ((GET_STATUS(statusPtr) & SD_STATUS_RESP_END) == 0)
+-        swiHalt();
++        waitForInterrupt(regs);
+ 
+     getResponse(regs, port, cmd);
+ 
+@@ -334,7 +345,7 @@
+         // Wait for data end if needed.
+         // On error data end still fires.
+         while ((GET_STATUS(statusPtr) & SD_STATUS_DATA_END) == 0)
+-            swiHalt();
++            waitForInterrupt(regs);
+     }
+ 
+     // SD_STATUS_CMD_BUSY is no longer set at this point.

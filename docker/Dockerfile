@@ -61,6 +61,9 @@ COPY versions.env fetch.sh blocksds-*.patch /opt/hlds/
 #   sdmmc-read           a read of the DSi's SD card is over only once all of
 #                        it is in memory: a program told too early read what
 #                        was there before, and no error said so
+#   sdmmc-wait           while the DSi's SD card answers, the ARM7's other
+#                        threads run: it was halted, so the sound broke up
+#                        when a card took longer than the sound is ahead
 ARG SDK_JOBS=4
 RUN . /opt/hlds/versions.env && \
     sh /opt/hlds/fetch.sh "$BLOCKSDS_REPO" "$BLOCKSDS_COMMIT" /tmp/blocksds libs sys && \
