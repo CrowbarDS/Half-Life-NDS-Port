@@ -1640,7 +1640,7 @@ namespace hldata
 #if HLDS_WITH(DECAY)
                              || (activeGame == kGameDecay && isTurret(record.kind))
 #endif
-#if HLDS_WITH(UNITS)
+#if HLDS_WITH(UNITS) || HLDS_DS_CHILD
                              || posePart(record) != PosePart::None
 #endif
                          ? static_cast<std::uint8_t>(record.item)

@@ -60,7 +60,14 @@ namespace hlrt::families
 #endif
             return familyBit(kFamilyBoss) | familyBit(kFamilyMilitary);
         }
+#if HLDS_DS_CHILD
+        // (What the PlayStation 2 version's maps have of their own, HlPs2.hpp:
+        // to a match, the show its chargers make. Sent the game, a console has
+        // them stand still, and charge.)
+        return static_cast<std::uint8_t>(header.families & ~(kLevelFamiliesKnown | familyBit(kFamilyPs2)));
+#else
         return static_cast<std::uint8_t>(header.families & ~kLevelFamiliesKnown);
+#endif
     }
 
     const char *path(GameFamily family)

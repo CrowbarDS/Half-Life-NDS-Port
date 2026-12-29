@@ -9028,7 +9028,7 @@ namespace hldata
         {
             if (record.brush == kNoBrush)
             {
-#if HLDS_WITH(UNITS)
+#if HLDS_WITH(UNITS) || HLDS_DS_CHILD
                 for (int a = 0; a < 3; ++a)
                 {
                     mins[a] = fxFromInt(record.mins[a]);

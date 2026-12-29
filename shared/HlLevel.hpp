@@ -2998,7 +2998,7 @@ namespace hldata
     template <class Actor>
     inline PosePart posePart(const Actor &actor)
     {
-#if HLDS_WITH(UNITS)
+#if HLDS_WITH(UNITS) || HLDS_DS_CHILD
         if (gameHasUnits(activeGame) && actor.kind == static_cast<std::uint8_t>(ActorKind::Pose))
             return static_cast<PosePart>((actor.item >> kPosePartShift) & 15u);
 #else
@@ -3009,8 +3009,9 @@ namespace hldata
     template <class Actor>
     inline bool poseMoves(const Actor &actor)
     {
+        // (A console sent the game has not what moves them: HlUnits.hpp.)
         const PosePart part = posePart(actor);
-        return part != PosePart::None && part != PosePart::Hangs && part != PosePart::Still;
+        return HLDS_WITH(UNITS) && part != PosePart::None && part != PosePart::Hangs && part != PosePart::Still;
     }
     /// Whether it is (part of) a charger or an eye scanner: a thing to use.
     template <class Actor>

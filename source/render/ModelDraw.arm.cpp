@@ -299,7 +299,7 @@ namespace hlrt
             // fading with distance and flickering, as the game's does.)
             // (The wall units' glass is a Pose: HlUnits.hpp.)
             const bool looks = actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) ||
-                               (HLDS_WITH(UNITS) && actor.kind == static_cast<std::uint8_t>(ActorKind::Pose));
+                               ((HLDS_WITH(UNITS) || HLDS_DS_CHILD) && actor.kind == static_cast<std::uint8_t>(ActorKind::Pose));
             const std::uint32_t look = looks && id < actors.recordCount
                                            ? (actors.records[id].item >> kActorLookShift) & kActorLookMask
                                            : 0;

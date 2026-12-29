@@ -1457,6 +1457,34 @@ namespace
         return fxToInt(fxLength(d));
     }
 
+    /// What the PlayStation 2 version hangs on a wall -- its chargers -- is
+    /// in a match, on the host's console and on a guest's; a body is not.
+    void testChargersStay(const char *dir)
+    {
+        for (const NetMatch::Role role : {NetMatch::Role::Host, NetMatch::Role::Client})
+        {
+            const std::unique_ptr<Console> c = console(dir, "crossfire", role, 1, "Anna");
+            if (!c || c->g().view.actorCount < 3)
+            {
+                check(false, "crossfire loads, with its actors");
+                return;
+            }
+            ActorState *states = c->g().actors.states;
+            for (int i = 0; i < 3; ++i)
+            {
+                states[i].active = true;
+                states[i].kind = static_cast<std::uint8_t>(ActorKind::Pose);
+            }
+            states[0].item = static_cast<std::uint8_t>(static_cast<int>(PosePart::SuitArm) << kPosePartShift);
+            states[1].item = static_cast<std::uint8_t>(static_cast<int>(PosePart::Still) << kPosePartShift);
+            states[2].item = 0;
+            netStart(*c->match, c->g().logic, c->player(), static_cast<int>(c->g().view.actorCount), c->model,
+                     c->spawns.data(), static_cast<int>(c->spawns.size()), 5);
+            check(states[0].active && states[1].active, "a charger and its pane are there in a match");
+            check(!states[2].active, "... and a body the map has is not");
+        }
+    }
+
     void testMatch(const char *dir)
     {
         Room room;
@@ -3381,6 +3409,7 @@ int main()
         std::printf("test_net: HLDS_VALVE_DIR not set, no match was played\n");
     else
     {
+        testChargersStay(dir);
         testMatch(dir);
         testBoxes(dir);
         testTanks(dir, "crossfire", kTankMortar);

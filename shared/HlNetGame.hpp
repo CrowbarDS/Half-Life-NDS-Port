@@ -2863,12 +2863,15 @@ namespace hldata
         for (int i = 0; i < a.count && !match.isCoop(); ++i)
         {
             ActorState &actor = a.states[i];
+            // (The PlayStation 2 version's chargers, and what it hangs up, are
+            // furniture too.)
+            const bool hangs = posePart(actor) != PosePart::None;
             // (And Opposing Force's mortars: the map's guns.)
             const bool stays = actor.kind == static_cast<std::uint8_t>(ActorKind::Item) ||
 #if HLDS_WITH(OPFOR)
                                actor.kind == static_cast<std::uint8_t>(ActorKind::Mortar) ||
 #endif
-                               actor.kind == static_cast<std::uint8_t>(ActorKind::Furniture);
+                               hangs || actor.kind == static_cast<std::uint8_t>(ActorKind::Furniture);
             if (actor.active && !stays)
             {
                 aiSquadLeave(a, i);
