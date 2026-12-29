@@ -210,6 +210,7 @@ namespace
             bool press = false; ///< what is used there, from wherever it can be reached
             bool push = false;  ///< the box nearest there is pushed to it
             bool turn = false;  ///< the wheel there is turned until what the next step presses is let through
+            bool both = false;  ///< the other comes along, if they can: not left on the lift it moves
         };
         static constexpr Step kSteps[] = {
             // (The scan station takes one at a time: the other outside.)
@@ -232,11 +233,13 @@ namespace
             // (... and down through the hatch in its roof, to its button.)
             {"dy_hazard", 0, -1650, -56, 388, 30}, {"dy_hazard", 0, -1801, -132, 400, 300, true},
             // (The big emitter's lift, by its bar: a stop at each push, from one
-            // end of it and the other by turns.)
-            {"dy_focus", 0, -1088, 192, -16, 150, true}, {"dy_focus", 0, -1088, 288, -16, 150, true}, {"dy_focus", 0, -1088, 192, -16, 150, true},
-            {"dy_focus", 0, -1088, 288, -16, 150, true}, {"dy_focus", 0, -1088, 192, -16, 150, true}, {"dy_focus", 0, -1088, 288, -16, 150, true},
-            {"dy_focus", 0, -1088, 192, -16, 150, true}, {"dy_focus", 0, -1088, 288, -16, 150, true}, {"dy_focus", 0, -1088, 192, -16, 150, true},
-            {"dy_focus", 0, -1088, 288, -16, 150, true},
+            // end of it and the other by turns. Nobody can ride through the
+            // roof: whoever is left standing on it holds it there.)
+            {"dy_focus", 0, -1088, 192, -16, 150, true, false, false, true}, {"dy_focus", 0, -1088, 288, -16, 150, true, false, false, true},
+            {"dy_focus", 0, -1088, 192, -16, 150, true, false, false, true}, {"dy_focus", 0, -1088, 288, -16, 150, true, false, false, true},
+            {"dy_focus", 0, -1088, 192, -16, 150, true, false, false, true}, {"dy_focus", 0, -1088, 288, -16, 150, true, false, false, true},
+            {"dy_focus", 0, -1088, 192, -16, 150, true, false, false, true}, {"dy_focus", 0, -1088, 288, -16, 150, true, false, false, true},
+            {"dy_focus", 0, -1088, 192, -16, 150, true, false, false, true}, {"dy_focus", 0, -1088, 288, -16, 150, true, false, false, true},
             // (The dish: let go of where it hears something, and not past it.)
             {"dy_uplink", 0, 1088, -1197, 184, 1500, false, false, true}, {"dy_uplink", 0, 1492, -1739, 394, 60, true},
             // (The way out over the roof, by two doors of which one is always
@@ -736,6 +739,8 @@ namespace
                 if (p == nullptr || !open)
                     break;
                 put2(n, *p);
+                if (const Reach::Place *beside = s.both ? reach[1 - n].touching(lo, hi, hand ? fxFromInt(34) : 0) : nullptr; beside != nullptr)
+                    put2(1 - n, *beside);
                 if (said)
                     std::printf("    %4d s: player %d %s %d %d %d\n", clock / 30, n, s.press ? "presses what is at" : s.turn ? "turns what is at" : "goes to", s.x, s.y, s.z);
                 for (int r = 0; s.press && r < w.recordCount; ++r)
