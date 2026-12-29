@@ -37,6 +37,7 @@
 #include <QVBoxLayout>
 #include <QWizardPage>
 
+#include "Common.hpp"
 #include "Detect.hpp"
 #include "DiscImage.hpp"
 #include "InstallWorker.hpp"
@@ -47,54 +48,10 @@
 #include "hlds/WorkPlan.hpp"
 
 using namespace hlds::install;
+using namespace common;
 
 namespace
 {
-    constexpr const char *kOrange = "#d97a1e";
-    constexpr const char *kGood = "#2e8b57";
-    constexpr const char *kBad = "#c0392b";
-
-    QString fromPath(const std::filesystem::path &path)
-    {
-        return QDir::cleanPath(QString::fromStdWString(path.wstring()));
-    }
-
-    QString sizeText(std::uint64_t bytes)
-    {
-        const double gb = static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0);
-        return gb >= 1.0 ? QStringLiteral("%1 GB").arg(gb, 0, 'f', 1)
-                         : QStringLiteral("%1 MB").arg(bytes / (1024 * 1024));
-    }
-
-    QLabel *wrapped(const QString &text = {})
-    {
-        auto *label = new QLabel(text);
-        label->setWordWrap(true);
-        return label;
-    }
-
-    void say(QLabel *label, const QString &text, const char *colour = nullptr)
-    {
-        label->setText(text);
-        label->setStyleSheet(colour != nullptr ? QStringLiteral("color: %1; font-weight: 600;").arg(QLatin1String(colour)) : QString());
-    }
-
-    /// A game's name, as a sentence has it.
-    QString gameTitle(int game)
-    {
-        static const char *const kTitles[hldata::kGameCount] = {"Half-Life", "Blue Shift", "Opposing Force",
-                                                                          "They Hunger", "Decay"};
-        return QLatin1String(game >= 0 && game < hldata::kGameCount ? kTitles[game] : kTitles[0]);
-    }
-
-    /// "a", "a and b", "a, b and c".
-    QString listed(const QStringList &items)
-    {
-        if (items.size() <= 1)
-            return items.join(QString());
-        return items.mid(0, items.size() - 1).join(QStringLiteral(", ")) + QStringLiteral(" and ") + items.back();
-    }
-
     /// The games a folder has.
     QStringList gamesOf(const GameFolder &game)
     {
@@ -663,7 +620,7 @@ public:
                                                   "Not ticked: the game is converted as it was released."));
                 inner->addWidget(addon_);
                 addonNote_ = new QLabel(QStringLiteral("The Classic pack's models are simpler, and easier on the console."));
-                addonNote_->setStyleSheet(QStringLiteral("color: gray;"));
+                addonNote_->setStyleSheet(QStringLiteral("color: #a29d90;"));
                 addonNote_->setContentsMargins(24, 0, 0, 0);
                 inner->addWidget(addonNote_);
                 connect(addon_, &QCheckBox::toggled, this, &ChoosePage::update);
@@ -675,7 +632,7 @@ public:
             choose_[g] = new QPushButton(QStringLiteral("Choose maps..."));
             choose_[g]->setAutoDefault(false);
             chosen_[g] = new QLabel;
-            chosen_[g]->setStyleSheet(QStringLiteral("color: gray;"));
+            chosen_[g]->setStyleSheet(QStringLiteral("color: #a29d90;"));
             row->addWidget(choose_[g]);
             row->addWidget(chosen_[g], 1);
             layout->addLayout(row);
@@ -701,7 +658,7 @@ public:
                                        "Not ticked: the games' own."));
         layout->addWidget(hd_);
         hdNote_ = new QLabel(QStringLiteral("Best on a DSi or a 3DS: a DS gives up some sounds for them."));
-        hdNote_->setStyleSheet(QStringLiteral("color: gray;"));
+        hdNote_->setStyleSheet(QStringLiteral("color: #a29d90;"));
         hdNote_->setContentsMargins(24, 0, 0, 0);
         layout->addWidget(hdNote_);
         connect(hd_, &QCheckBox::toggled, this, &ChoosePage::update);
@@ -822,7 +779,7 @@ public:
                                  : !made ? QStringLiteral("Found, but this converter was built without its console program.")
                                          : QString();
             notes_[g]->setText(note);
-            notes_[g]->setStyleSheet(QStringLiteral("color: gray;"));
+            notes_[g]->setStyleSheet(QStringLiteral("color: #a29d90;"));
             notes_[g]->setVisible(!note.isEmpty());
             // (Each time in place of what is there, unless a run carried on
             // said otherwise: taking maps off is never what is left chosen.)
@@ -1348,7 +1305,7 @@ public:
             lines_[n]->setText(QStringLiteral("%1  %2").arg(done ? QStringLiteral("\u2713") : here ? QStringLiteral("\u25B6") : QStringLiteral("\u2022"),
                                                             QLatin1String(kWords[n])));
             lines_[n]->setStyleSheet(here ? QStringLiteral("font-weight: 600; color: %1;").arg(QLatin1String(kOrange))
-                                          : done ? QStringLiteral("color: %1;").arg(QLatin1String(kGood)) : QStringLiteral("color: gray;"));
+                                          : done ? QStringLiteral("color: %1;").arg(QLatin1String(kGood)) : QStringLiteral("color: #a29d90;"));
         }
     }
     void setProgress(int permille, const QString &now)
@@ -1482,10 +1439,13 @@ private:
     QPushButton *eject_ = nullptr, *free_ = nullptr, *clear_ = nullptr;
 };
 
-Installer::Installer(QWidget *parent) : QWizard(parent)
+Installer::Installer(QWidget *parent, bool inHub) : QWizard(parent), inHub_(inHub)
 {
+    // (In the hub it is a part of its window, not a window of its own.)
+    if (inHub_)
+        setWindowFlags(Qt::Widget);
     setWindowTitle(QStringLiteral("Half-Life DS Installer %1").arg(QString::fromLatin1(hlds::kConverterVersion)));
-    setWizardStyle(QWizard::ModernStyle);
+    setWizardStyle(inHub_ ? QWizard::ClassicStyle : QWizard::ModernStyle);
     setOption(QWizard::NoBackButtonOnLastPage);
     setOption(QWizard::NoCancelButtonOnLastPage);
     resize(720, 500);
@@ -1499,34 +1459,52 @@ Installer::Installer(QWidget *parent) : QWizard(parent)
     setPage(Finished, new FinishedPage(this));
     setButtonText(QWizard::FinishButton, QStringLiteral("Close"));
 
-    // Where it has got to, down the side.
-    auto *side = new QWidget;
-    side->setStyleSheet(QStringLiteral("background: #1b1b1f;"));
-    side->setMinimumWidth(170);
-    auto *column = new QVBoxLayout(side);
-    column->setContentsMargins(18, 24, 12, 18);
-    column->setSpacing(14);
-    auto *title = new QLabel(QStringLiteral("Half-Life DS"));
-    title->setStyleSheet(QStringLiteral("color: %1; font-size: 16pt; font-weight: 700;").arg(QLatin1String(kOrange)));
-    column->addWidget(title);
-    column->addSpacing(10);
-    for (const char *word : {"Welcome", "Your games", "Console", "What to install", "SD card", "Ready", "Installing", "Finished"})
+    // Where it has got to: down the side; in the hub, whose menu is there, a
+    // strip the hub puts above (stepStrip).
+    static constexpr const char *kSteps[] = {"Welcome", "Your games", "Console", "What to install", "SD card", "Ready", "Installing", "Finished"};
+    if (inHub_)
     {
-        auto *label = new QLabel(QLatin1String(word));
-        steps_.push_back(label);
-        column->addWidget(label);
+        strip_ = new QLabel;
+        strip_->setTextFormat(Qt::RichText);
+        for (const char *word : kSteps)
+            stepWords_ << QLatin1String(word);
     }
-    column->addStretch();
-    setSideWidget(side);
+    else
+    {
+        auto *side = new QWidget;
+        side->setStyleSheet(QStringLiteral("background: #1b1b1f;"));
+        side->setMinimumWidth(170);
+        auto *column = new QVBoxLayout(side);
+        column->setContentsMargins(18, 24, 12, 18);
+        column->setSpacing(14);
+        auto *title = new QLabel(QStringLiteral("Half-Life DS"));
+        title->setStyleSheet(QStringLiteral("color: %1; font-size: 16pt; font-weight: 700;").arg(QLatin1String(kOrange)));
+        column->addWidget(title);
+        column->addSpacing(10);
+        for (const char *word : kSteps)
+        {
+            auto *label = new QLabel(QLatin1String(word));
+            steps_.push_back(label);
+            column->addWidget(label);
+        }
+        column->addStretch();
+        setSideWidget(side);
+    }
     connect(this, &QWizard::currentIdChanged, this, &Installer::showStep);
     showStep(Welcome);
-
-    const QSettings settings;
-    Q_UNUSED(settings);
 }
 
 void Installer::showStep(int id)
 {
+    if (strip_ != nullptr)
+    {
+        QStringList words;
+        for (int n = 0; n < stepWords_.size(); ++n)
+            words << QStringLiteral("<span style='color:%1;%2'>%3</span>")
+                         .arg(QLatin1String(n == id ? kOrange : n < id ? kDim : kFaint),
+                              n == id ? QStringLiteral("font-weight:700") : QString(), stepWords_[n]);
+        strip_->setText(words.join(QStringLiteral("<span style='color:%1'> &nbsp;\u203A&nbsp; </span>").arg(QLatin1String(kFaint))));
+    }
     for (std::size_t n = 0; n < steps_.size(); ++n)
     {
         const int at = static_cast<int>(n);
@@ -1601,7 +1579,11 @@ void Installer::start()
                 if (step == 2)
                     writeMarker(QStringLiteral("copy"));
             });
-    connect(worker_, &InstallWorker::progress, this, [page](int permille, const QString &now) { page->setProgress(permille, now); });
+    connect(worker_, &InstallWorker::progress, this, [this, page](int permille, const QString &now)
+            {
+                page->setProgress(permille, now);
+                emit progressed(permille, now);
+            });
     connect(worker_, &InstallWorker::logLine, this, [page](const QString &line) { page->addLog(line); });
     connect(worker_, &InstallWorker::finishedRun, this, [this, page](bool ok, const QString &why)
             {
@@ -1617,28 +1599,37 @@ void Installer::start()
                 next();
             });
     worker_->start();
+    emit runStarted();
 }
+
+bool Installer::running() const { return worker_ != nullptr && worker_->isRunning(); }
 
 void Installer::reject()
 {
     // A run going on: asked first, and it is stopped, not abandoned.
-    if (worker_ != nullptr && worker_->isRunning())
+    if (running())
     {
-        if (stopping_)
-            return;
-        const auto answer = QMessageBox::question(this, QStringLiteral("Stop installing?"),
-                                                  QStringLiteral("What is done so far is kept, and running this again carries on from there."));
-        if (answer != QMessageBox::Yes)
-            return;
-        stopRun();
+        askToStop();
         return;
     }
     QWizard::reject();
 }
 
+bool Installer::askToStop()
+{
+    if (!running() || stopping_)
+        return true;
+    const auto answer = QMessageBox::question(this, QStringLiteral("Stop installing?"),
+                                              QStringLiteral("What is done so far is kept, and running this again carries on from there."));
+    if (answer != QMessageBox::Yes)
+        return false;
+    stopRun();
+    return true;
+}
+
 void Installer::stopRun()
 {
-    if (worker_ == nullptr || !worker_->isRunning() || stopping_)
+    if (!running() || stopping_)
         return;
     stopping_ = true;
     worker_->stop();
@@ -1765,43 +1756,6 @@ void Installer::carryOn(const Unfinished &was)
         if (currentId() == at)
             break;
     }
-}
-
-void Installer::askAboutUnfinished()
-{
-    const Unfinished was = unfinished();
-    if (!was.found)
-        return;
-    QStringList games;
-    for (int g = 0; g < hldata::kGameCount; ++g)
-    {
-        if (!was.maps[g].isEmpty())
-            games << gameTitle(g);
-    }
-    QString text = QStringLiteral("<p>An installation was stopped before it finished.</p><table cellspacing=4>"
-                                  "<tr><td><b>Games</b></td><td>%1</td></tr>"
-                                  "<tr><td><b>To</b></td><td>%2</td></tr>"
-                                  "<tr><td><b>Done</b></td><td>%3 of %4 maps converted</td></tr>"
-                                  "<tr><td><b>On this computer</b></td><td>%5</td></tr></table>")
-                       .arg(listed(games).toHtmlEscaped(), was.card.toHtmlEscaped())
-                       .arg(was.done)
-                       .arg(was.total)
-                       .arg(sizeText(was.cacheBytes));
-    if (was.stage == QLatin1String("copy"))
-        text += QStringLiteral("<p>It had begun copying to the card: the card may lack some maps until you carry on.</p>");
-    if (was.version != QLatin1String(hlds::kConverterVersion))
-        text += QStringLiteral("<p>It was started by another version of this installer: this one converts every map "
-                               "again.</p>");
-    QMessageBox box(QMessageBox::Question, QStringLiteral("Carry on where you stopped?"), text, QMessageBox::NoButton, this);
-    QPushButton *carry = box.addButton(QStringLiteral("Carry on"), QMessageBox::AcceptRole);
-    QPushButton *over = box.addButton(QStringLiteral("Start over"), QMessageBox::DestructiveRole);
-    box.addButton(QStringLiteral("Decide later"), QMessageBox::RejectRole);
-    box.setDefaultButton(carry);
-    box.exec();
-    if (box.clickedButton() == carry)
-        carryOn(was);
-    else if (box.clickedButton() == over)
-        clearConverted();
 }
 
 void Installer::clearConverted()

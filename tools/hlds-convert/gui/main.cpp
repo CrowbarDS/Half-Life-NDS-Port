@@ -1,14 +1,14 @@
-// hlds-convert-gui: the installer. See Installer.hpp.
+// hlds-convert-gui: the hub. See Hub.hpp.
 
 #include <clocale>
 #include <cstdio>
 #include <cstring>
 
 #include <QApplication>
-#include <QTimer>
 
+#include "Common.hpp"
+#include "Hub.hpp"
 #include "InstallWorker.hpp"
-#include "Installer.hpp"
 #include "hlds/Converter.hpp"
 
 int main(int argc, char *argv[])
@@ -23,6 +23,7 @@ int main(int argc, char *argv[])
     QApplication::setOrganizationName(QStringLiteral("hlds"));
     QApplication::setApplicationName(QStringLiteral("hlds-convert"));
     QApplication::setApplicationVersion(QString::fromLatin1(hlds::kConverterVersion));
+    QApplication::setApplicationDisplayName(QString::fromLatin1(common::kProgramName));
     // (The desktop file it is started from, on Linux: a Wayland desktop
     // finds its name and icon by it.)
     QGuiApplication::setDesktopFileName(QStringLiteral("hlds-convert-gui"));
@@ -35,9 +36,8 @@ int main(int argc, char *argv[])
         return 0;
     }
 
-    Installer window;
+    common::applyTheme(app);
+    Hub window;
     window.show();
-    // (One left unfinished: carry on, start over, or later.)
-    QTimer::singleShot(0, &window, &Installer::askAboutUnfinished);
     return app.exec();
 }

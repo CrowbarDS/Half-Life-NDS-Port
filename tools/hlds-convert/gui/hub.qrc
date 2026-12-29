@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/hub">
+    <file alias="logo.bmp">../../../Logo.bmp</file>
+  </qresource>
+</RCC>

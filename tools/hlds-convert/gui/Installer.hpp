@@ -32,7 +32,11 @@ public:
         Installing,
         Finished,
     };
-    explicit Installer(QWidget *parent = nullptr);
+    /// `inHub`: a part of the hub's window (Hub.hpp), not one of its own.
+    explicit Installer(QWidget *parent = nullptr, bool inHub = false);
+    /// In the hub: the steps, and where it has got to, for the hub to put
+    /// above it. Null otherwise.
+    QLabel *stepStrip() const { return strip_; }
 
     // What is chosen, as the pages say.
     QString gameFolder() const { return game_; }
@@ -71,6 +75,10 @@ public:
     void setCacheFolder(const QString &folder) { cache_ = folder; }
     QString cacheFolder() const;
     void start();
+    /// A run is going on (or stopping).
+    bool running() const;
+    /// Asks whether to stop the run, and stops it if so; false: it goes on.
+    bool askToStop();
     /// The run going on stopped, without asking (the Cancel button asks).
     void stopRun();
     bool succeeded() const { return succeeded_; }
@@ -95,13 +103,13 @@ public:
     /// The pages filled in as it was, then gone through up to Ready, or the
     /// first that needs the player (a card not plugged in).
     void carryOn(const Unfinished &was);
-    /// Asks about one, if there is: carry on, start over, or later.
-    void askAboutUnfinished();
     /// What was converted gone (a disc image's copy kept: the game, not
     /// what was made of it), and with it the note of an unfinished run.
     void clearConverted();
 
 signals:
+    void runStarted();
+    void progressed(int permille, const QString &now); ///< permille < 0: not known
     void installDone(bool ok);
 
 protected:
@@ -155,4 +163,7 @@ private:
     int failed_ = 0;
     InstallWorker *worker_ = nullptr;
     std::vector<QLabel *> steps_;
+    bool inHub_ = false;
+    QLabel *strip_ = nullptr;
+    QStringList stepWords_;
 };

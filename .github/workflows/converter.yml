@@ -69,6 +69,7 @@ jobs:
           ctest --test-dir build/convert --output-on-failure
           mkdir -p check/shots check/card check/cache
           build/convert/gui/hlds-install-check check/shots check/card check/cache
+          build/convert/gui/hlds-install-check --hub check/shots check/hub-cache
 
       # The window with its Qt beside it: an AppImage, and from the same
       # folder a folder to unpack, a .deb and an Arch package
@@ -190,6 +191,7 @@ jobs:
           ctest --test-dir build/convert --output-on-failure
           mkdir -p check/shots check/card check/cache
           build/convert/gui/hlds-install-check.exe check/shots check/card check/cache
+          build/convert/gui/hlds-install-check.exe --hub check/shots check/hub-cache
 
       - name: Package
         run: |
@@ -340,6 +342,7 @@ jobs:
           ctest --test-dir build/convert --output-on-failure
           mkdir -p check/shots check/card check/cache
           build/convert/gui/hlds-install-check.exe check/shots check/card check/cache
+          build/convert/gui/hlds-install-check.exe --hub check/shots check/hub-cache
 
       - name: Package
         run: |
@@ -429,6 +432,7 @@ jobs:
           ctest --test-dir build/convert --output-on-failure
           mkdir -p check/shots check/card check/cache
           build/convert/gui/hlds-install-check check/shots check/card check/cache
+          build/convert/gui/hlds-install-check --hub check/shots check/hub-cache
 
       - name: Package
         run: |

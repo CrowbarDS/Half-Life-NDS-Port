@@ -6,6 +6,12 @@
 // The games by their folders' names (valve, bshift, gearbox, Hunger); without, those
 // chosen last.
 //
+//   hlds-install-check --hub <shots> <cache> [<card> <map,map,...>]
+//
+// The hub (Hub.hpp) in place of the installer alone: its pages' pictures, and
+// the Install page cancelled, carried on and left as a player would. With a card
+// (a folder made for the test) and maps, those installed on it from there.
+//
 // HLDS_CHECK_UNFINISHED=carry|over: an unfinished run in the cache carried
 // on (the pages as it had them) or cleared, as its dialog would.
 // HLDS_CHECK_STOP_AFTER=<seconds>: the run stopped that long after it starts.
@@ -18,7 +24,10 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QEventLoop>
 #include <QPixmap>
+#include <QPushButton>
+#include <QThread>
 #include <QTime>
 #include <QTimer>
 #include <QToolButton>
@@ -27,10 +36,112 @@
 #include <clocale>
 #include <cstring>
 
+#include "Common.hpp"
+#include "Hub.hpp"
 #include "InstallWorker.hpp"
 #include "Installer.hpp"
 #include "MapChoice.hpp"
 #include "hlds/Converter.hpp"
+
+namespace
+{
+    int checkHub(const QString &shots, const QString &cache, const QString &card, const QString &maps)
+    {
+        QTextStream out(stdout);
+        QDir().mkpath(shots);
+        Hub hub(cache);
+        hub.show();
+        int failed = 0;
+        const auto check = [&](bool ok, const char *what)
+        {
+            out << (ok ? "ok: " : "FAILED: ") << what << Qt::endl;
+            failed += ok ? 0 : 1;
+        };
+        const auto shot = [&](const char *name)
+        {
+            QApplication::processEvents();
+            hub.grab().save(QStringLiteral("%1/hub-%2.png").arg(shots, QLatin1String(name)));
+        };
+        shot("1-home");
+        hub.show(Hub::Install);
+        shot("2-install");
+        check(!hub.installer()->isWindow() && hub.installer()->isVisible(), "the installer is inside the hub");
+        hub.installer()->next();
+        shot("3-install-game");
+        check(hub.installer()->currentId() == Installer::Game, "its pages go on");
+        const Installer *before = hub.installer();
+        hub.installer()->button(QWizard::CancelButton)->click();
+        QApplication::processEvents();
+        check(hub.installer() != before, "cancelled: a new installer");
+        shot("4-home-again");
+        hub.show(Hub::Install);
+        QApplication::processEvents();
+        check(hub.installer()->isVisible() && hub.installer()->currentId() == Installer::Welcome, "... which starts at its first page");
+        hub.show(Hub::Help);
+        shot("5-help");
+        hub.show(Hub::Settings);
+        // (The cache is measured on a thread.)
+        QThread::msleep(300);
+        shot("6-settings");
+        const bool was = hub.installer()->unfinished().found;
+        if (was)
+        {
+            hub.carryOn();
+            shot("7-carried-on");
+            check(hub.installer()->currentId() > Installer::Welcome, "an unfinished run carried on");
+        }
+        out << "unfinished: " << was << Qt::endl;
+        if (!card.isEmpty())
+        {
+            hub.show(Hub::Install);
+            Installer &wizard = *hub.installer();
+            wizard.limitMaps(maps.split(QLatin1Char(',')));
+            wizard.presetGames({QStringLiteral("valve")});
+            while (wizard.currentId() < Installer::Ready && wizard.currentPage() != nullptr)
+            {
+                const int at = wizard.currentId();
+                if (at == Installer::Console)
+                    wizard.setDevice(hlds::install::Device::Emulator);
+                if (at == Installer::Card)
+                    wizard.setCardFolder(card);
+                wizard.next();
+                if (wizard.currentId() == at)
+                    break;
+            }
+            // (Never onto another card than the one given.)
+            check(wizard.currentId() == Installer::Ready && wizard.cardFolder() == card, "ready, for the card given");
+            if (failed != 0)
+                return 1;
+            QEventLoop wait;
+            bool ok = false;
+            QObject::connect(&wizard, &Installer::installDone, &wait, [&](bool done)
+                             {
+                                 ok = done;
+                                 wait.quit();
+                             });
+            wizard.next();
+            hub.show(Hub::Home);
+            QTimer::singleShot(5000, &wait, [&]
+                               {
+                                   check(hub.installer()->running(), "it goes on with another page shown");
+                                   shot("8-home-running");
+                                   hub.show(Hub::Settings);
+                                   shot("9-settings-running");
+                                   hub.show(Hub::Home);
+                               });
+            wait.exec();
+            out << hub.installer()->logText() << Qt::endl;
+            check(ok, "installed");
+            hub.show(Hub::Install);
+            shot("10-finished");
+            hub.installer()->button(QWizard::FinishButton)->click();
+            QApplication::processEvents();
+            check(hub.installer()->currentId() != Installer::Finished, "closed: a new installer");
+        }
+        check(hub.close(), "closes");
+        return failed == 0 ? 0 : 1;
+    }
+}
 
 int main(int argc, char *argv[])
 {
@@ -42,8 +153,12 @@ int main(int argc, char *argv[])
     std::setlocale(LC_NUMERIC, "C");
     QApplication::setOrganizationName(QStringLiteral("hlds-check"));
     QApplication::setApplicationName(QStringLiteral("hlds-check"));
+    common::applyTheme(app);
     if (argc < 4)
         return 2;
+    if (std::strcmp(argv[1], "--hub") == 0)
+        return checkHub(QString::fromLocal8Bit(argv[2]), QString::fromLocal8Bit(argv[3]),
+                        argc > 5 ? QString::fromLocal8Bit(argv[4]) : QString(), argc > 5 ? QString::fromLocal8Bit(argv[5]) : QString());
     const QString shots = QString::fromLocal8Bit(argv[1]);
     const QString card = QString::fromLocal8Bit(argv[2]);
     QDir().mkpath(shots);

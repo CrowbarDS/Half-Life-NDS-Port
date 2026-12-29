@@ -1,12 +1,23 @@
 set(HLDS_INSTALLER_SOURCES
+    Common.cpp
+    Common.hpp
     Detect.cpp
     Detect.hpp
+    HelpPage.cpp
+    HelpPage.hpp
+    HomePage.cpp
+    HomePage.hpp
+    Hub.cpp
+    Hub.hpp
+    hub.qrc
     Installer.cpp
     Installer.hpp
     InstallWorker.cpp
     InstallWorker.hpp
     MapChoice.cpp
     MapChoice.hpp
+    SettingsPage.cpp
+    SettingsPage.hpp
 )
 
 # (Qt 5 has neither qt_standard_project_setup nor qt_add_executable: the plain
@@ -18,6 +29,7 @@ else()
     set(CMAKE_AUTOMOC ON)
     set(hlds_add_executable add_executable)
 endif()
+set(CMAKE_AUTORCC ON)
 
 cmake_language(CALL ${hlds_add_executable} hlds-convert-gui main.cpp ${HLDS_INSTALLER_SOURCES})
 target_link_libraries(hlds-convert-gui
