@@ -1,5 +1,7 @@
 #include "hlds/SystemMemory.hpp"
 
+#include <cstddef>
+
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
