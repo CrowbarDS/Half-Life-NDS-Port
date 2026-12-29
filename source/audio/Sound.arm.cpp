@@ -60,10 +60,14 @@ namespace hlrt
 #endif
         alignas(32) std::uint16_t musicRing[kMusicRingBlocks * StereoMusic::kBlockWords];
 #ifndef HLDS_CHILD
-        /// A DSi's instead, where the ARM7 reads the card (MusicFill's size:
-        /// 5.5 seconds, longer than a save takes a slow card to write; taken
-        /// once, before any map, and kept). Null: the short one.
+        /// A DSi's instead (MusicFill's size: 5.5 seconds, longer than a save
+        /// takes a slow card to write; taken once, before any map, and kept).
+        /// Null: the short one.
         std::uint8_t *longRing = nullptr;
+        /// ... for `track`: where the ARM9 reads the card, a flashcard's, the
+        /// menus' alone, whose lobby reads and writes files beside it. (Its
+        /// pieces are four blocks each: in a map, too much for one frame.)
+        bool inLongRing(int track) { return longRing != nullptr && (track == kTitleTrack || !global.cardOnArm9()); }
         static_assert(MusicFill::kPiece == kCardPiece);
         /// Read on at once while less than this is ahead; past it, a piece
         /// each kMusicFillGap blanks at most, for the ring to be filled a
@@ -89,9 +93,10 @@ namespace hlrt
         // effects' Enhanced. Neither exists on a DS.
         const bool dsi = Arm7Audio::dsiSpeakers();
 #ifndef HLDS_CHILD
-        if (longRing == nullptr && isDSiMode() && global.hasFat && !global.cardOnArm9())
+        if (longRing == nullptr && isDSiMode() && global.hasFat)
         {
             longRing = static_cast<std::uint8_t *>(memalign(32, MusicFill::kRingBytes));
+            // (None where the ARM9 reads the card: read here, then.)
             if (longRing != nullptr)
                 cardLoader.start();
         }
@@ -401,7 +406,7 @@ namespace hlrt
 #ifndef HLDS_CHILD
         // (The long ring's once the whole load is done, and it is filled
         // whole: holdMusic(false), which every load ends with.)
-        if (longRing != nullptr)
+        if (inLongRing(-1))
             return;
 #endif
         resumeMusic();
@@ -2380,6 +2385,10 @@ namespace hlrt
         }
     }
 
+#ifndef HLDS_CHILD
+    bool Sound::musicOverFiles() const { return inLongRing(kTitleTrack); }
+#endif
+
     int Sound::musicTrack() const
     {
         return musicTrack_;
@@ -2513,7 +2522,7 @@ namespace hlrt
         // The ring filled first, then the ARM7 told: it begins on music.
         arm7Audio.musicPrepare();
 #ifndef HLDS_CHILD
-        if (longRing != nullptr)
+        if (inLongRing(track))
         {
             // (Its first piece alone, a quarter of a second or more: the
             // rest comes as it plays. All of it as a map's load ends: the
@@ -2703,7 +2712,7 @@ namespace hlrt
         std::fclose(music_);
         music_ = file;
         std::setvbuf(file, nullptr, _IONBF, 0);
-        if (longRing != nullptr)
+        if (inLongRing(musicTrack_))
             return std::fseek(file, static_cast<long>(musicFill_.at()), SEEK_SET) == 0;
         const std::uint32_t block = musicSkipped_ / StereoMusic::kPairsPerBlock + arm7Audio.musicWritten();
         return std::fseek(file, static_cast<long>(sizeof(StereoHeader) + block * StereoMusic::kBlockWords * 2), SEEK_SET) == 0;
@@ -2778,7 +2787,7 @@ namespace hlrt
         std::uint32_t written = arm7Audio.musicWritten();
         std::uint32_t most = kMusicRingBlocks;
 #ifndef HLDS_CHILD
-        if (longRing != nullptr)
+        if (inLongRing(musicTrack_))
         {
             musicFillTick(reading, written);
             written = arm7Audio.musicWritten();

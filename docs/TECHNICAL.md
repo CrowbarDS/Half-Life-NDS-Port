@@ -1319,6 +1319,11 @@ Milestone 11, "levels of detail".
   for before a map's own reads, the console's sleep and the way out. While a
   save is written the card is left alone, but with a second left to play; and
   a line's next word is not read ahead while another thread is in the card.
+  Where the ARM9 reads the card itself (a DSpico in a DSi), only the title's
+  track has the long ring, read in the frame: a lobby plays it while files
+  are sent, read and written. In a map such a card keeps the short one, since
+  8 KB is much for one frame. A DS has the short one alone, and its lobby is
+  silent; so is one whose players may talk, for the microphones.
 - The pipeline (`arm7/source/Pipeline.arm.cpp`): the console's own mixer
   adds up the sounds' channels; its left and right are captured into rings
   in the ARM7's memory, and every 64 samples what was captured, with the

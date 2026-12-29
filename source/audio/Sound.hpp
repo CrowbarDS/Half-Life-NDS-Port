@@ -82,6 +82,11 @@ namespace hlrt
         void setPaused(bool paused);
         /// The track that is playing (or held, while a map loads); -1: none.
         int musicTrack() const;
+#ifndef HLDS_CHILD
+        /// The title's track plays on over seconds of a busy card (a DSi's:
+        /// the long ring).
+        bool musicOverFiles() const;
+#endif
         /// How far into it the music is, in milliseconds.
         std::uint32_t musicMs() const;
         /// The music put at `ms` into `track` (a save's: what was playing,
