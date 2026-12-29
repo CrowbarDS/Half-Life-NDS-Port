@@ -80,3 +80,11 @@
 #else
 #define HLDS_COMES_BACK 0
 #endif
+
+// A program whose player may watch a match (HlNetWatch.hpp): not the console
+// sent Decay's, which plays its missions alone, and nobody watches those.
+#if HLDS_WITH(NET) && !(defined(HLDS_CHILD) && HLDS_WITH(DECAY))
+#define HLDS_WATCHES 1
+#else
+#define HLDS_WATCHES 0
+#endif

@@ -2191,7 +2191,8 @@ Milestone 11, "levels of detail".
     "NAME: text", apart from who killed whom. One line every two seconds a
     console.
   - **Watching** (SPECTATE in the lobby or on the pause page, or a match
-    joined while it is on; not on a console sent the game). Never the host's
+    joined while it is on). On a console sent the game too, but for coming
+    in while a match is on: it comes with a match's start alone. Never the host's
     player, who has neither row and is not let (`netSetWatch`): the others'
     match runs on that console. The touch screen
     shows a panel in place of the player's controls: who plays, by name with

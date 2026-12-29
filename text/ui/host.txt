@@ -20,8 +20,6 @@ RowIdle = Idle players
 RowJoin = Join during a match
 # MATCH's, a mission's (Decay).
 RowContinue = Continue mission
-# PLAYERS' and the lobby's: what this console's player does.
-RowWatch = You
 
 # Their values.
 On = on
@@ -41,10 +39,6 @@ IdleKept = kept
 IdleOut = out after %d min
 JoinAsk = ask me
 JoinNo = no
-Playing = play
-Watching = watch
-# ... after the name of a player who watches.
-SeatWatches =  (watches)
 NotOnCard = (not on this card)
 
 # What each does.
@@ -65,9 +59,7 @@ HelpVoice = Online: whether the players may talk: holding TALK (in SPRAY's place
 HelpIdle = Whether a player who neither moves, turns nor changes weapon is sent away, and after how long.
 HelpJoin = Whether someone who has the map may come while a match is on: you are asked (START), and they watch until there is a place to play.
 HelpContinue = Goes on from the last checkpoint of the two of you, or begins the mission anew.
-HelpWatch = Watch the match instead of playing it: the touch screen has who to follow, how to look, and PLAY to join in.
 # Why a row can do nothing now.
-DeadPlay = All the places to play are taken.
 NobodyPlays = Everyone watches: someone has to play.
 CardAsking = %s has not said yet whether the SD card there may be used.
 MissionForTwo = A mission takes two players, each on a console: wait for the other to join.

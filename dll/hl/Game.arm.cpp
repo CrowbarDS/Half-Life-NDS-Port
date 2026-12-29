@@ -1092,8 +1092,8 @@ namespace hlrt
         }
     }
 
-#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
-    void Game::watchView(NetWatchInput ask, int ms)
+#if HLDS_WATCHES
+    HL_SMALL void Game::watchView(NetWatchInput ask, int ms)
     {
         NetMatch &match = netGame.match();
         if (!watchOn_)
@@ -1328,7 +1328,7 @@ namespace hlrt
         // feet are not heard. They look round all the same: the game's view
         // is the player's own, not the server's. (As the frame begins: the
         // game's command comes before the entities' thinks.)
-#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+#if HLDS_WATCHES
         // (Watching a match, they are nowhere in it: held there, and what is
         // pressed is for the view -- watchView.)
         const bool watching = netGame.steppedOut();
@@ -1922,7 +1922,7 @@ namespace hlrt
             }
         }
         cameraView();
-#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+#if HLDS_WATCHES
         if (watching)
             watchView(ask, ms);
         else

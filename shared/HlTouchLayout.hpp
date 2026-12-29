@@ -38,16 +38,9 @@
 #include <cstdint>
 #include <initializer_list>
 
+#include "HlFixed.hpp"
 #include "HlGame.hpp"
 #include "HlGameBuild.hpp"
-
-/// Whether this program's player may watch a match (HlNetWatch.hpp): not a
-/// console sent the game's.
-#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
-#define HLDS_WATCHES 1
-#else
-#define HLDS_WATCHES 0
-#endif
 
 namespace hldata
 {
@@ -260,7 +253,7 @@ namespace hldata
         int names; ///< how many of them there are
     };
 
-    inline constexpr WatchLayout watchLayout(bool mirrored, int names, bool flying, bool talk)
+    HL_SMALL inline constexpr WatchLayout watchLayout(bool mirrored, int names, bool flying, bool talk)
     {
         WatchLayout at{};
         at.names = names < 0 ? 0 : names > kWatchNamesMost ? kWatchNamesMost : names;
@@ -297,7 +290,7 @@ namespace hldata
     }
 
     /// What the point (x, y) is on, watching: a kTouch*.
-    inline constexpr int watchHit(const WatchLayout &at, int x, int y)
+    HL_SMALL inline constexpr int watchHit(const WatchLayout &at, int x, int y)
     {
         if (at.menu.has(x, y))
             return kTouchMenu;

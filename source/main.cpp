@@ -1661,7 +1661,7 @@ namespace
         const hldata::NetMatch &match = hlrt::netGame.match();
         int who = -1;
         // (From the eye, along the view: the camera's, as this frame drew.)
-#ifndef HLDS_CHILD
+#if HLDS_WATCHES
         // (Watching: whoever is looked at.)
         if (hlrt::netGame.steppedOut())
             who = match.watched;

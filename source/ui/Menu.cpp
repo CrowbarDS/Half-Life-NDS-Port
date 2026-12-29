@@ -377,8 +377,11 @@ namespace hlrt
                                      {Kind::Button, kSpray, ui::txt::menu::Spray},
 #endif
                                      {Kind::Button, kMic, ui::txt::menu::Mic},
+#endif
+#if HLDS_WATCHES
                                      {Kind::Button, kSpectate, "SPECTATE"}, {Kind::Button, kPlayAgain, "PLAY"},
-#else
+#endif
+#ifdef HLDS_CHILD
                                      // (A demo's: into the slots its host keeps.)
                                      {Kind::Button, kSaveGame, ui::txt::menu::SaveGame}, {Kind::Button, kLoadGame, ui::txt::menu::LoadGame},
 #endif
@@ -569,10 +572,14 @@ namespace hlrt
                    // its place, or it is on a button of its own -- and never when off.)
                    (id == kSpray && (childConsole || Input::sprayWay() == kSprayOff ||
                                      (Input::sprayWay() == kSprayBar && !netGame.talkAllowed()))) ||
-#ifndef HLDS_CHILD
-                   // (One or the other, while the match is on; the host plays.)
-                   (id == kSpectate && (HLDS_WITH(DECAY) || netGame.isHost() || !netGame.playing() || netGame.watching() || netGame.match().over)) ||
+#if HLDS_WATCHES
+                   // (One or the other, while the match is on; the host plays,
+                   // and nobody watches a demo.)
+                   (id == kSpectate && (HLDS_WITH(DECAY) || netGame.demo() != 0 || netGame.isHost() ||
+                                         !netGame.playing() || netGame.watching() || netGame.match().over)) ||
                    (id == kPlayAgain && (!netGame.playing() || !netGame.watching() || netGame.match().over)) ||
+#endif
+#ifndef HLDS_CHILD
                    // (COMMAND: for who plays alone, Decay's missions too.)
                    (id == kCommand && netGame.playing() && !netGame.solo()) ||
 #endif
@@ -1747,10 +1754,10 @@ namespace hlrt
             if (match.rules.teams())
                 rows[count++] = Row{Kind::Value, kNetTeam, lob::RowTeam};
             int most = match.rules.most;
-#ifndef HLDS_CHILD
+#if HLDS_WATCHES
 #if !HLDS_WITH(DECAY) // (nobody watches a mission, and a match's host plays)
             if (!netGame.isHost())
-                rows[count++] = Row{Kind::Value, kNetWatch, host::RowWatch};
+                rows[count++] = Row{Kind::Value, kNetWatch, lob::RowWatch};
 #endif
             // (Who watches has a row too, beside the places to play.)
             for (int p = 0; p < kNetPlayers; ++p)
@@ -2025,8 +2032,6 @@ namespace hlrt
 #ifndef HLDS_CHILD
             case kNetVoice:
                 return netGame.online() ? nullptr : uiText(host::DeadVoice);
-            case kNetWatch:
-                return netGame.watching() && !netGame.placeLeft() ? uiText(host::DeadPlay) : nullptr;
 #if HLDS_WITH(DECAY)
             case kNetContinue:
                 return netGame.missionAny() ? nullptr : uiText(host::DeadContinue);
@@ -2035,6 +2040,10 @@ namespace hlrt
 #if HLDS_WITH(DECAY)
             case kNetCharacter:
                 return netGame.match().rules.has(kRuleSeatsSet) ? uiText(netGame.solo() ? mis::DeadStartAs : mis::DeadCharacter) : nullptr;
+#endif
+#if HLDS_WATCHES
+            case kNetWatch:
+                return netGame.watching() && !netGame.placeLeft() ? uiText(lob::DeadPlay) : nullptr;
 #endif
             case kNetGuests:
                 return netAnyGuestMap(netGame.mapInfo(), netGame.guestRoom())
@@ -2056,9 +2065,9 @@ namespace hlrt
             // (Every sheet's rows are asked, OPTIONS's in play too, a map
             // holding the overlay's memory: only HOST's and the lobby's
             // can be dead, and those show with no map up.)
-            if (id != kNetFriendly && id != kNetVoice && id != kNetGuests && id != kNetMap
+            if (id != kNetFriendly && id != kNetVoice && id != kNetGuests && id != kNetMap && id != kNetWatch
 #ifndef HLDS_CHILD
-                && id != kNetWatch && id != kNetContinue
+                && id != kNetContinue
 #endif
 #if HLDS_WITH(OPFOR)
                 && id != kNetMode
@@ -2167,6 +2176,9 @@ namespace hlrt
             case kNetFriendly: ui::putText(out, size, settings.friendlyFire ? lob::On : lob::Off); break;
             case kNetLamp: ui::putText(out, size, settings.flashlight ? lob::Allowed : lob::NotAllowed); break;
             case kNetAim: ui::putText(out, size, settings.hostAutoaim ? lob::On : lob::Off); break;
+#if HLDS_WATCHES
+            case kNetWatch: ui::putText(out, size, netGame.watching() ? lob::Watching : lob::Playing); break;
+#endif
 #ifndef HLDS_CHILD
             case kNetVoice:
                 ui::putText(out, size, settings.hostVoice == hldata::kHostVoiceOpenMic ? host::VoiceOpen
@@ -2182,7 +2194,6 @@ namespace hlrt
             case kNetJoinOn:
                 ui::putText(out, size, settings.hostJoin == hldata::kHostJoinAsk ? host::JoinAsk : host::JoinNo);
                 break;
-            case kNetWatch: ui::putText(out, size, netGame.watching() ? host::Watching : host::Playing); break;
 #if HLDS_WITH(DECAY)
             case kNetContinue: netGame.missionSays(out, size); break;
 #endif
@@ -2441,6 +2452,10 @@ namespace hlrt
                 return uiText(opt::HelpQualityDsi);
             if (const std::uint16_t line = optionsHelpLine(id); line != kNoLine)
                 return uiText(TextRef{&ui::kTextOptions, line});
+#if HLDS_WATCHES
+            if (id == kNetWatch)
+                return uiText(lob::HelpWatch);
+#endif
 #if !defined(HLDS_CHILD) && HLDS_WITH(NET)
             switch (id)
             {
@@ -2464,7 +2479,6 @@ namespace hlrt
             case kNetVoice: return uiText(host::HelpVoice);
             case kNetIdle: return uiText(host::HelpIdle);
             case kNetJoinOn: return uiText(host::HelpJoin);
-            case kNetWatch: return uiText(host::HelpWatch);
 #if HLDS_WITH(DECAY)
             case kNetContinue: return uiText(missionHelpText());
             case kNetSkill: return uiText(mis::HelpDifficulty);
@@ -2779,6 +2793,8 @@ namespace hlrt
                 return true;
             }
             case kNetJoinOn: cycle(settings.hostJoin, hldata::kHostJoinChoices); return true;
+#endif
+#if HLDS_WATCHES
             case kNetWatch:
                 if (hostDead(id) != nullptr)
                     return false;
@@ -3202,8 +3218,8 @@ namespace hlrt
         }
         char name[40];
         std::snprintf(name, sizeof(name), "%s%s%s%s", match.names[p][0] != 0 ? match.names[p] : "...",
-#ifndef HLDS_CHILD
-                      netWatching(match, p) ? uiText(host::SeatWatches) :
+#if HLDS_WATCHES
+                      netWatching(match, p) ? uiText(lob::SeatWatches) :
 #endif
                       "",
                       p == 0 ? uiText(lob::SeatHost) : (netGame.silent(p) ? uiText(lob::SeatSilent) : ""),
@@ -5241,9 +5257,11 @@ namespace hlrt
                 return uiText(kLocalBlocked);
 #endif
             return demoThere_[0] || demoThere_[1] ? nullptr : uiText(front::NoDemoMaps);
-#ifndef HLDS_CHILD
+#if HLDS_WATCHES
         case kPlayAgain:
             return netGame.placeLeft() ? nullptr : "All the places to play are taken.";
+#endif
+#ifndef HLDS_CHILD
         case kNetOnline:
             return netGame.onlineUnavailable();
         case kWifiApDsi:
@@ -5341,10 +5359,14 @@ namespace hlrt
             // back to the match.)
             netGame.spray();
             return Action::Resume;
+#endif
+#if HLDS_WATCHES
         case kSpectate:
         case kPlayAgain:
             netGame.watch(item.id == kSpectate);
             return Action::Resume;
+#endif
+#ifndef HLDS_CHILD
         case kMic:
             // (The player's own microphone, on or off; the page stays.)
             voice::setMuted(!voice::muted());

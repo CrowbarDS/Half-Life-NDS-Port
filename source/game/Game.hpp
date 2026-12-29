@@ -31,7 +31,8 @@
 #ifndef HLDS_CHILD
 #include "HlAimMarks.hpp"
 #endif
-#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+#include "HlTouchLayout.hpp"
+#if HLDS_WATCHES
 #include "HlNetWatch.hpp"
 #endif
 #include "HlSave.hpp"
@@ -360,7 +361,7 @@ namespace hlrt
         /// way the player looks, which is the camera's) are kept here
         /// meanwhile, and given back as it ends.
         void cameraView();
-#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+#if HLDS_WATCHES
         /// A match only watched (HlNetWatch.hpp): the camera put where whoever
         /// watches is looking from, by what they ask for.
         void watchView(hldata::NetWatchInput ask, int ms);

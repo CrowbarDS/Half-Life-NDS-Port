@@ -2,8 +2,7 @@
 
 // What someone who only watches a match sees (netWatching): a player followed,
 // from behind or through their eyes, or the map flown through. The view alone:
-// their body is out of the world meanwhile (netStepOut). Not on a console sent
-// the game, which never watches.
+// their body is out of the world meanwhile (netStepOut).
 
 #include "HlMonsters.hpp"
 #include "HlNetGame.hpp"
@@ -43,7 +42,7 @@ namespace hldata
         NetWatchMode shown() const { return who < 0 ? NetWatchMode::Free : mode; }
 
         /// Begins at `at` (Q12), at whoever there is.
-        void begin(const fx *at, std::uint16_t yawNow)
+        HL_SMALL void begin(const fx *at, std::uint16_t yawNow)
         {
             *this = NetWatchView();
             for (int i = 0; i < 3; ++i)
@@ -54,7 +53,7 @@ namespace hldata
         /// Whose eyes it is through: not to be drawn (-1: nobody's).
         int eyesOf() const { return mode == NetWatchMode::Eyes ? who : -1; }
 
-        void step(const NetMatch &match, const LogicWorld &w, const NetWatchInput &in, int ms)
+        HL_SMALL void step(const NetMatch &match, const LogicWorld &w, const NetWatchInput &in, int ms)
         {
             const std::int8_t was = who;
             if (who >= 0 && !seen(match, w, who))
@@ -131,7 +130,7 @@ namespace hldata
         }
 
     private:
-        void axes(fx *ahead, fx *right) const
+        HL_SMALL void axes(fx *ahead, fx *right) const
         {
             fx sy, cy, sp, cp;
             fxSinCos(yaw, sy, cy);
@@ -144,7 +143,7 @@ namespace hldata
             right[2] = 0;
         }
 
-        void fly(const LogicWorld &w, const NetWatchInput &in, int ms)
+        HL_SMALL void fly(const LogicWorld &w, const NetWatchInput &in, int ms)
         {
             fx ahead[3], right[3];
             axes(ahead, right);

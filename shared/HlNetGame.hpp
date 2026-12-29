@@ -391,6 +391,12 @@ namespace hldata
         std::uint8_t watching = 0;
         /// The player here is out of the world, watching (netStepOut).
         bool steppedOut = false;
+#if HLDS_WATCHES
+        /// Watching: the player looked at (-1: nobody), and how
+        /// (HlNetWatch.hpp).
+        std::int8_t watched = -1;
+        NetWatchMode watchMode = NetWatchMode::Behind;
+#endif
 #ifndef HLDS_CHILD
         /// The host's: consoles come while a match is on may ask to be let
         /// in (its setting); those that have (a bit each), and their names.
@@ -401,10 +407,6 @@ namespace hldata
         /// the map it would need.
         bool atDoor = false;
         std::uint32_t doorMap = 0;
-        /// Watching: the player looked at (-1: nobody), and how
-        /// (HlNetWatch.hpp).
-        std::int8_t watched = -1;
-        NetWatchMode watchMode = NetWatchMode::Behind;
 #endif
         NetSprayMark sprays[kNetPlayers];
         std::int32_t sprayWaitMs = 0; ///< until this console's player may spray again
@@ -656,10 +658,10 @@ namespace hldata
         return match.frags[p];
     }
 
-#ifndef HLDS_CHILD
+#if HLDS_WATCHES
     /// Whom someone watching may follow, in the order the touch screen has
     /// them: everyone else who plays. How many.
-    inline int netWatchList(const NetMatch &match, std::int8_t (&who)[kNetPlayers])
+    HL_SMALL inline int netWatchList(const NetMatch &match, std::int8_t (&who)[kNetPlayers])
     {
         int count = 0;
         for (int p = 0; p < kNetPlayers; ++p)
@@ -669,7 +671,9 @@ namespace hldata
         }
         return count;
     }
+#endif
 
+#ifndef HLDS_CHILD
     namespace detail
     {
         inline void netChatKeep(NetMatch &match, int who, const char *text)
@@ -2712,7 +2716,7 @@ namespace hldata
         netSay(match, netEvent(NetEventType::Spawned));
     }
 
-#ifndef HLDS_CHILD
+#if HLDS_WATCHES
     /// Where the body of someone who watches is kept, each way (units): out
     /// of any map, touching nothing.
     inline constexpr int kNetNowhere = 8100;
@@ -2720,7 +2724,7 @@ namespace hldata
     /// The local player leaves the world to watch: nobody is hit there, takes
     /// anything or sets anything off. (No death: the score stays. A flag or
     /// a power-up they had is let go by the host, which sees them gone.)
-    inline void netStepOut(NetMatch &match, LogicWorld &w, PlayerState &player)
+    HL_SMALL inline void netStepOut(NetMatch &match, LogicWorld &w, PlayerState &player)
     {
         Arsenal *keep = player.arsenal;
         const Cheats *cheats = player.cheats;
@@ -2764,6 +2768,9 @@ namespace hldata
             netSay(match, netEvent(NetEventType::Watch, 0, watch ? 1 : 0));
     }
 
+#endif
+
+#ifndef HLDS_CHILD
     /// The host: the console at place `p`, at the door, is let in: to watch
     /// until it asks to play, or (`watch` false: the match over) to play.
     inline void netLetIn(NetMatch &match, int p, bool watch = true)
@@ -2923,7 +2930,7 @@ namespace hldata
             return;
         }
 #endif
-#ifndef HLDS_CHILD
+#if HLDS_WATCHES
         if (netWatching(match, match.me))
         {
             // (Seen first from where they would have come in.)
@@ -3252,7 +3259,7 @@ namespace hldata
             if (match.shellMs > 0)
                 mine.flags = static_cast<std::uint8_t>(mine.flags | kNetShocked);
 #endif
-#ifndef HLDS_CHILD
+#if HLDS_WATCHES
             if (match.steppedOut)
                 mine.flags = kNetHere;
 #endif
@@ -4076,7 +4083,7 @@ namespace hldata
         const bool host = match.role == NetMatch::Role::Host;
         detail::netPlace(match);
 
-#ifndef HLDS_CHILD
+#if HLDS_WATCHES
         // ---- in to play, or out to watch, as the host has it
         if (match.playing && !match.over && netWatching(match, match.me) != match.steppedOut)
         {

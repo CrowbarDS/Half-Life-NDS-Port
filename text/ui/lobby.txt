@@ -139,3 +139,12 @@ HelpBottom = The colour of the rest of the suit.
 HelpSpray = The picture sprayed on a wall in a match: the game's logos, and your own logos/.
 HelpSprayColour = The colour it is sprayed in.
 ProfileHelp = How the others see you in a match: touch a row to change it, drag a colour. The top screen shows you in your colours.
+
+# Whether this console's player plays or watches (never the host's).
+RowWatch = You
+Playing = play
+Watching = watch
+# ... after the name of a player who watches.
+SeatWatches =  (watches)
+HelpWatch = Watch the match instead of playing it: the touch screen has who to follow, how to look, and PLAY to join in.
+DeadPlay = All the places to play are taken.

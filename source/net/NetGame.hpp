@@ -114,7 +114,7 @@ namespace hlrt
         /// ticket and name (kNetTextBytes); the same until answered.
         bool knock(int &ticket, char *name);
         void answerKnock(int ticket, bool yes);
-#ifndef HLDS_CHILD
+#if HLDS_WATCHES
         /// This console's player only watches (HlNetWatch.hpp), in the match
         /// or in its lobby; asking to, or to play again; whether there is a
         /// place left to play.
@@ -123,11 +123,14 @@ namespace hlrt
         bool placeLeft() const { return hldata::netPlayerCount(match_) < match_.rules.most; }
         /// ... and is out of the map, which is being watched.
         bool steppedOut() const { return playing() && match_.steppedOut; }
-        /// A client's: the host is being asked whether to let it in.
-        bool atDoor() const { return match_.atDoor; }
 #else
         static constexpr bool watching() { return false; }
         static constexpr bool steppedOut() { return false; }
+#endif
+#ifndef HLDS_CHILD
+        /// A client's: the host is being asked whether to let it in.
+        bool atDoor() const { return match_.atDoor; }
+#else
         static constexpr bool atDoor() { return false; }
 #endif
         /// Whether consoles without the game are offered it: the setting's
