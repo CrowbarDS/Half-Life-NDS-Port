@@ -846,10 +846,10 @@ namespace hlrt
         longJump_ = has;
         if (shown_ != Shown::Pad)
             return;
-        // (The top of the column is cut differently: what was there before is
-        // cleared, not drawn over.)
-        const TouchRect lamp = layoutNow(mirrored_, longJump_).lamp;
-        touchCanvas.canvas().fill(lamp.x, kTouchBarHeight, lamp.w, lamp.y - kTouchBarHeight, kUiBack);
+        // (The column is cut differently, down to DUCK with LOCK in it: what
+        // was there before is cleared, not drawn over.)
+        const TouchRect duck = layoutNow(mirrored_, longJump_).duck;
+        touchCanvas.canvas().fill(duck.x, kTouchBarHeight, duck.w, duck.y + duck.h - kTouchBarHeight, kUiBack);
         columnChanged();
     }
 
