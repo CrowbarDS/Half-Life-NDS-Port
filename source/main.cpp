@@ -2848,6 +2848,29 @@ namespace
 
 namespace
 {
+#ifndef HLDS_CHILD
+    /// The way back mended: some TWiLight Menu++ of 2026 leave one that
+    /// copies its loader into video memory bank C, then starts the ARM7 at
+    /// bank D's address, where the loader is not: the console froze on QUIT.
+    /// The loader put there as well. (Nothing to a way back that is right:
+    /// it has its loader where it wants it, or writes over this one.)
+    void mendWayBack()
+    {
+        const auto *stub = reinterpret_cast<const std::uint32_t *>(__system_bootstub);
+        if (__system_bootstub->bootsig != BOOTSIG)
+            return;
+        // (After the two ways in, the loader's address, in whichever mirror
+        // of the end of memory, and its length: other menus' have no address
+        // there.)
+        const std::uint32_t from = (stub[4] & 0xFFFF) - 0x4000, bytes = stub[5];
+        if (stub[4] >> 24 != 2 || from >= 0x400 || bytes > 0x8000)
+            return;
+        vramSetBankD(VRAM_D_LCD);
+        swiCopy(stub + from / 4, reinterpret_cast<void *>(0x06868000), COPY_MODE_COPY | COPY_MODE_WORD | static_cast<int>(bytes / 4));
+        vramSetBankD(VRAM_D_ARM7_0x06020000);
+    }
+#endif
+
     /// Back to whatever started the game (TWiLight Menu++, the console's own
     /// menu), the settings and the achievements kept: QUIT, and the player
     /// asking the ARM7 to leave. (Nothing left running for what is started
@@ -2860,6 +2883,9 @@ namespace
         hlrt::screenFade.curtainDown();
         hlrt::netGame.leave();
         hlrt::sound.quit();
+#ifndef HLDS_CHILD
+        mendWayBack();
+#endif
         std::exit(0);
     }
 
