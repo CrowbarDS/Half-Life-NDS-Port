@@ -13,6 +13,7 @@
 #include "CardWatch.hpp"
 #include "Common.hpp"
 #include "Hub.hpp"
+#include "OnlineWatch.hpp"
 #include "HlGame.hpp"
 #include "hlds/Converter.hpp"
 
@@ -93,6 +94,12 @@ HomePage::HomePage(Hub *hub) : hub_(hub)
     layout->addWidget(install_, 0, Qt::AlignLeft);
     connect(install_, &QPushButton::clicked, hub_, [this] { hub_->show(Hub::Install); });
     layout->addStretch(1);
+    online_ = wrapped();
+    online_->setTextFormat(Qt::RichText);
+    layout->addWidget(online_);
+    connect(online_, &QLabel::linkActivated, hub_, [this] { hub_->show(Hub::Online); });
+    connect(hub_->online(), &OnlineWatch::changed, this, &HomePage::showOnline);
+    showOnline();
 
     showCard();
     connect(hub_, &Hub::changed, this, &HomePage::refresh);
@@ -166,4 +173,16 @@ void HomePage::showCard()
     cardGames_->setText(!rows.isEmpty() ? QStringLiteral("<table cellspacing=3>%1</table>").arg(rows)
                         : watch.read()  ? QStringLiteral("None of the games is on it yet.")
                                         : QStringLiteral("Looking at the card..."));
+}
+
+void HomePage::showOnline()
+{
+    const OnlineWatch::Status &status = hub_->online()->status();
+    // (Said only when there is something to say.)
+    online_->setVisible(status.ok);
+    online_->setText(status.consoles == 0
+                         ? QStringLiteral("Online: nobody is playing right now. <a href='online'>Online</a>")
+                         : QStringLiteral("Online now: <b>%1</b>, <b>%2</b>. <a href='online'>See them</a>")
+                               .arg(status.consoles == 1 ? QStringLiteral("1 console") : QStringLiteral("%1 consoles").arg(status.consoles),
+                                    status.rooms == 1 ? QStringLiteral("1 game") : QStringLiteral("%1 games").arg(status.rooms)));
 }

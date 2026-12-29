@@ -12,6 +12,8 @@
 #include "CardState.hpp"
 #include "HlIcon.hpp"
 #include "HlManifest.hpp"
+#include "HlNet.hpp"
+#include "MapNames.hpp"
 #include "Release.hpp"
 #include "SaveBackup.hpp"
 
@@ -63,6 +65,18 @@ namespace
         }
         const Version whole = versionOf("v0.8.0-rc.1-12-gabcdef0-dirty");
         check(whole.ok && whole.number[1] == 8 && whole.pre == "rc.1" && whole.ahead == 12, "a version in its parts");
+    }
+
+    void testMapNames()
+    {
+        check(mapNamed(hldata::nameHash("crossfire")) == "crossfire" && mapNamed(hldata::nameHash("op4ctf_dam")) == "op4ctf_dam", "a game's own map");
+        check(mapNamed(0).empty() && mapNamed(12345).empty(), "none said, or not known");
+        check(mapNamed(hldata::nameHash("my_map")).empty() && mapNamed(hldata::nameHash("my_map"), {"other", "my_map"}) == "my_map", "the player's own");
+        check(matchKind(hldata::kGameHalfLife, hldata::kNetModeDeathmatch, "crossfire") == "Deathmatch" &&
+                  matchKind(hldata::kGameHalfLife, hldata::kNetModeTeamplay, "") == "Teamplay",
+              "the kinds of match");
+        check(matchKind(hldata::kGameOpFor, hldata::kNetModeTeamplay, "op4ctf_dam") == "Capture the Flag", "Capture the Flag, by its map");
+        check(matchKind(hldata::kGameDecay, 0, "") == "Co-op" && matchKind(0, 77, "") == "Match", "co-op, and one not known");
     }
 
     std::string manifest(const char *version, int level = hldata::kLevelVersion, int format = hldata::kManifestVersion)
@@ -232,6 +246,7 @@ int main()
     std::error_code ec;
     fs::remove_all(root, ec);
     testVersions();
+    testMapNames();
     testCard(root / "card");
     testSaves(root / "saves");
     fs::remove_all(root, ec);

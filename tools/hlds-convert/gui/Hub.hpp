@@ -10,6 +10,7 @@
 #include "Installer.hpp"
 
 class CardWatch;
+class OnlineWatch;
 class QButtonGroup;
 class QPushButton;
 class QStackedWidget;
@@ -24,6 +25,7 @@ public:
         Home,
         Install,
         Card,
+        Online,
         Help,
         Settings,
         PageCount,
@@ -33,6 +35,8 @@ public:
     explicit Hub(const QString &cache = {}, QWidget *parent = nullptr);
     /// The card Home and My card show.
     CardWatch *cards() const { return cards_; }
+    /// Who is playing, for Home, Online and the menu.
+    OnlineWatch *online() const { return online_; }
 
     void show(Page page);
     using QWidget::show;
@@ -67,6 +71,7 @@ private:
 
     QString cache_;
     CardWatch *cards_ = nullptr;
+    OnlineWatch *online_ = nullptr;
     bool writing_ = false;
     QButtonGroup *menu_ = nullptr;
     QPushButton *buttons_[PageCount] = {};

@@ -23,6 +23,7 @@
 // HLDS_CHECK_HD=0|1: the high definition models left out, or used, the same.
 
 #include <QApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -45,11 +46,13 @@
 #include "CardStatePage.hpp"
 #include "CardWatch.hpp"
 #include "Common.hpp"
+#include "Fetch.hpp"
 #include "HlManifest.hpp"
 #include "Hub.hpp"
 #include "InstallWorker.hpp"
 #include "Installer.hpp"
 #include "MapChoice.hpp"
+#include "OnlineWatch.hpp"
 #include "SaveBackup.hpp"
 #include "hlds/Converter.hpp"
 
@@ -85,6 +88,12 @@ namespace
     int checkHub(const QString &shots, const QString &cache, const QString &card, const QString &maps)
     {
         QTextStream out(stdout);
+        int failed = 0;
+        const auto check = [&](bool ok, const char *what)
+        {
+            out << (ok ? "ok: " : "FAILED: ") << what << Qt::endl;
+            failed += ok ? 0 : 1;
+        };
         QDir().mkpath(shots);
         Hub hub(cache);
         // (A card made up for the test: never one that is plugged in.)
@@ -95,14 +104,32 @@ namespace
         makeCard(made);
         hub.cards()->fix(made);
         CardStatePage::setBackupFolder(kept);
+        // (The relay's file, as it writes it: this one's own, not the Internet's.)
+        const QString said = QFileInfo(cache).absoluteFilePath() + QStringLiteral("/status.json");
+        const auto relaySays = [&](const QByteArray &text)
+        {
+            QFile file(said);
+            if (file.open(QIODevice::WriteOnly))
+                file.write(text);
+        };
+        const QByteArray now = QByteArray::number(QDateTime::currentSecsSinceEpoch());
+        const QByteArray counts = "{\"updated\":" + now + ",\"consoles\":7,\"rooms\":3,\"inRooms\":6";
+        relaySays(counts + ",\"list\":[{\"game\":0,\"mode\":0,\"map\":" + QByteArray::number(hldata::nameHash("crossfire")) +
+                  ",\"players\":2,\"most\":4,\"open\":true},{\"game\":2,\"mode\":1,\"map\":" + QByteArray::number(hldata::nameHash("op4ctf_dam")) +
+                  ",\"players\":3,\"most\":8,\"open\":false},{\"game\":0,\"mode\":1,\"map\":77,\"players\":2,\"most\":2,\"open\":false},"
+                  "{\"game\":99,\"mode\":0,\"map\":0,\"players\":1,\"most\":2,\"open\":true},\"no room\"]}\n");
+        fetch::allowAny();
+        hub.online()->setAddress(QUrl::fromLocalFile(said));
+        const qint64 at = QDateTime::currentSecsSinceEpoch();
+        check(!OnlineWatch::parse(counts + "}", at + 61).ok, "an old answer is none");
+        check(OnlineWatch::parse(counts + "}", at).ok && !OnlineWatch::parse(counts + "}", at).listed, "a relay that does not say which rooms");
+        for (const char *bad : {"", "[]", "{", "{\"updated\":1}", "<html>"})
+            check(!OnlineWatch::parse(bad, 1).ok, "no answer in what is not one");
+        check(!OnlineWatch::parse("{\"updated\":" + now + ",\"consoles\":-1,\"rooms\":0,\"inRooms\":0}", at).ok &&
+                  !OnlineWatch::parse("{\"updated\":" + now + ",\"consoles\":1.5,\"rooms\":0,\"inRooms\":0}", at).ok,
+              "... nor in numbers that count nothing");
         QSettings().setValue(QStringLiteral("device"), QStringLiteral("dsi"));
         hub.show();
-        int failed = 0;
-        const auto check = [&](bool ok, const char *what)
-        {
-            out << (ok ? "ok: " : "FAILED: ") << what << Qt::endl;
-            failed += ok ? 0 : 1;
-        };
         const auto shot = [&](const char *name)
         {
             QApplication::processEvents();
@@ -132,7 +159,11 @@ namespace
             return false;
         };
         check(until([&] { return hub.cards()->read(); }) && hub.cards()->games().size() == 2, "the card's two games read");
+        check(until([&] { return hub.online()->asked(); }) && hub.online()->status().consoles == 7 && hub.online()->status().list.size() == 3,
+              "the relay's answer read, a room that makes no sense left out");
         shot("1-home");
+        hub.show(Hub::Online);
+        shot("1-online");
         hub.show(Hub::Card);
         shot("1-card");
         const bool built = !CardWatch::programs()[0].empty();

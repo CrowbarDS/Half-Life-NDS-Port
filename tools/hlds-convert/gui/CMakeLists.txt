@@ -7,6 +7,8 @@ set(HLDS_INSTALLER_SOURCES
     Common.hpp
     Detect.cpp
     Detect.hpp
+    Fetch.cpp
+    Fetch.hpp
     HelpPage.cpp
     HelpPage.hpp
     HomePage.cpp
@@ -20,6 +22,10 @@ set(HLDS_INSTALLER_SOURCES
     InstallWorker.hpp
     MapChoice.cpp
     MapChoice.hpp
+    OnlinePage.cpp
+    OnlinePage.hpp
+    OnlineWatch.cpp
+    OnlineWatch.hpp
     SettingsPage.cpp
     SettingsPage.hpp
 )
@@ -41,6 +47,7 @@ target_link_libraries(hlds-convert-gui
         hlds_convert_core
         hlds_install
         hlds_bundled_rom
+        Qt::Network
         Qt::Widgets
 )
 set_target_properties(hlds-convert-gui PROPERTIES
@@ -55,5 +62,6 @@ target_link_libraries(hlds-install-check
         hlds_convert_core
         hlds_install
         hlds_bundled_rom
+        Qt::Network
         Qt::Widgets
 )

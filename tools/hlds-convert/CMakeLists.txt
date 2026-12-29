@@ -140,7 +140,7 @@ endif()
 # out without it; one that then has nothing left to check returns 77: skipped.
 # ---------------------------------------------------------------------------
 # The installer's decisions: no Qt either, and tested with the rest.
-add_library(hlds_install STATIC install/Install.cpp install/BoxArt.cpp install/CardState.cpp install/DiscImage.cpp
+add_library(hlds_install STATIC install/Install.cpp install/BoxArt.cpp install/CardState.cpp install/DiscImage.cpp install/MapNames.cpp
     install/Release.cpp install/RomHeader.cpp install/SaveBackup.cpp)
 target_include_directories(hlds_install PUBLIC install
     PRIVATE "${REPO_ROOT}/shared" # (HlGame.hpp: which games, in which folders)
@@ -471,12 +471,12 @@ option(HLDS_BUILD_GUI "Build the Qt converter GUI" ON)
 option(HLDS_QT5 "Build the GUI with Qt 5.15, not Qt 6" OFF)
 if(HLDS_BUILD_GUI)
     if(NOT HLDS_QT5)
-        find_package(Qt6 6.8 QUIET COMPONENTS Widgets)
+        find_package(Qt6 6.8 QUIET COMPONENTS Network Widgets)
     endif()
     if(Qt6_FOUND)
         set(HLDS_QT 6)
     else()
-        find_package(Qt5 5.15 QUIET COMPONENTS Widgets)
+        find_package(Qt5 5.15 QUIET COMPONENTS Network Widgets)
         if(Qt5_FOUND)
             set(HLDS_QT 5)
         endif()

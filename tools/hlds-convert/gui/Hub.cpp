@@ -14,6 +14,8 @@
 #include "Common.hpp"
 #include "HelpPage.hpp"
 #include "HomePage.hpp"
+#include "OnlinePage.hpp"
+#include "OnlineWatch.hpp"
 #include "SettingsPage.hpp"
 #include "hlds/Converter.hpp"
 
@@ -22,6 +24,7 @@ using namespace common;
 Hub::Hub(const QString &cache, QWidget *parent) : QWidget(parent), cache_(cache)
 {
     cards_ = new CardWatch(this);
+    online_ = new OnlineWatch(this);
     setWindowTitle(QString::fromLatin1(kProgramName));
     resize(960, 640);
     auto *across = new QHBoxLayout(this);
@@ -50,7 +53,7 @@ Hub::Hub(const QString &cache, QWidget *parent) : QWidget(parent), cache_(cache)
     title->setStyleSheet(QStringLiteral("font-size: 15pt; font-weight: 700; padding: 0 17px 14px 17px;"));
     column->addWidget(title);
     menu_ = new QButtonGroup(this);
-    static constexpr const char *kNames[PageCount] = {"Home", "Install games", "My card", "Help", "Settings"};
+    static constexpr const char *kNames[PageCount] = {"Home", "Install games", "My card", "Online", "Help", "Settings"};
     for (int n = 0; n < PageCount; ++n)
     {
         buttons_[n] = new QPushButton;
@@ -78,9 +81,15 @@ Hub::Hub(const QString &cache, QWidget *parent) : QWidget(parent), cache_(cache)
     pages_->addWidget(home);
     pages_->addWidget(installPage_);
     pages_->addWidget(new CardStatePage(this));
+    pages_->addWidget(new OnlinePage(this));
     pages_->addWidget(new HelpPage);
     pages_->addWidget(new SettingsPage(this));
     connect(menu_, &QButtonGroup::idClicked, this, [this](int id) { show(static_cast<Page>(id)); });
+    connect(online_, &OnlineWatch::changed, this, [this]
+            {
+                const int consoles = online_->status().consoles;
+                buttons_[Online]->setText(consoles > 0 ? QStringLiteral("Online (%1)").arg(consoles) : QStringLiteral("Online"));
+            });
     show(Home);
 }
 
@@ -95,6 +104,7 @@ void Hub::watch()
 {
     const int page = pages_->currentIndex();
     cards_->look(isVisible() && (page == Home || page == Card));
+    online_->look(isVisible());
 }
 
 void Hub::showEvent(QShowEvent *event)

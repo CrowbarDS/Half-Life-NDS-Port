@@ -21,6 +21,7 @@ protected:
 private:
     void refresh();
     void showCard();
+    void showOnline();
 
     Hub *hub_;
     QFrame *unfinished_ = nullptr; ///< a run left unfinished
@@ -30,5 +31,6 @@ private:
     QProgressBar *runBar_ = nullptr;
     QFrame *card_ = nullptr;       ///< the card, and what is on it
     QLabel *cardTitle_ = nullptr, *cardGames_ = nullptr;
+    QLabel *online_ = nullptr;
     QPushButton *install_ = nullptr;
 };
