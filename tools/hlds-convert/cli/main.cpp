@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "HlUi.hpp"
+#include "BoxArt.hpp"
 #include "BundledRom.hpp"
 #include "DiscImage.hpp"
 #include "Install.hpp"
@@ -607,6 +608,21 @@ namespace
         return 0;
     }
 
+    /// The games' covers, on a card with a menu that shows them, from Steam's
+    /// (this user's, and the one `game`'s folder is in, if any). One that
+    /// can't be written is only said: the games are there without.
+    void putCovers(const std::filesystem::path &cardRoot, const std::filesystem::path &game)
+    {
+        std::vector<std::filesystem::path> steam = install::userSteamRoots();
+        steam.push_back(install::steamOf(game));
+        install::Covers covers;
+        std::string why;
+        if (!install::putCovers(cardRoot, steam, covers, why))
+            std::fprintf(stderr, "a cover could not be written: %s\n", why.c_str());
+        else if (const std::string said = install::describe(covers); !said.empty())
+            std::printf("%s\n", said.c_str());
+    }
+
     /// `--device <console>` at args[i]: the console, into `device`. False
     /// (and said) for a name that is not one.
     bool readDevice(const std::vector<std::string> &args, std::size_t &i, install::Device &device)
@@ -644,7 +660,10 @@ namespace
             std::fprintf(stderr, "error: no console's program is built into this converter\n");
             return 1;
         }
-        return putConsoleProgram(card, device, told);
+        const int put = putConsoleProgram(card, device, told);
+        if (put == 0)
+            putCovers(card, {});
+        return put;
     }
 
     /// cook-map and cook-all: the same run, over one map or over all of them.
@@ -1005,6 +1024,7 @@ namespace
                                                   ? "server.ini moved to the project's relay's new address"
                                                   : "the card's own server.ini is kept");
         }
+        putCovers(options.cardRoot, options.gameDir);
         return failed == 0 ? 0 : 1;
     }
 

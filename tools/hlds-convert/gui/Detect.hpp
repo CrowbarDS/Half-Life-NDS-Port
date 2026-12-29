@@ -5,6 +5,7 @@
 
 #include <QString>
 
+#include <filesystem>
 #include <vector>
 
 #include "Install.hpp"
@@ -12,6 +13,8 @@
 
 namespace detect
 {
+    /// Where Steam may be, for this user.
+    std::vector<std::filesystem::path> steam();
     /// Every Half-Life that can be found, `remembered` (the last one used) too.
     std::vector<hlds::install::GameFolder> games(const QString &remembered);
     /// All the volumes, looked at.

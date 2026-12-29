@@ -45,6 +45,8 @@ Download the converter for your computer from the [download page](https://crowba
 
 Half-Life can also come from its PlayStation 2 disc: choose an image of the disc (`.bin`/`.cue` or `.iso`), or a folder with its files. You get that version's own maps, models and music, and Decay with them. It is best on a DSi: a few of its maps are too big for a DS. A card can hold both the PC version and the PlayStation 2 one: install one, then the other, and the title screen lets you change between them. Each has its own saved games and achievements. Decay is different: a card holds only one version of it.
 
+If the card has TWiLight Menu++ or Pico Launcher, the converter also gives each game its cover there, made from the one Steam keeps on your computer. Covers already on the card are left alone. Decay and They Hunger have none, as Steam doesn't sell them.
+
 On the command line, each run converts one game: Half-Life by default, or an expansion with `--game`.
 
 ```sh

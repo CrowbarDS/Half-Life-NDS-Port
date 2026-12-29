@@ -140,9 +140,10 @@ endif()
 # out without it; one that then has nothing left to check returns 77: skipped.
 # ---------------------------------------------------------------------------
 # The installer's decisions: no Qt either, and tested with the rest.
-add_library(hlds_install STATIC install/Install.cpp install/DiscImage.cpp install/RomHeader.cpp)
+add_library(hlds_install STATIC install/Install.cpp install/BoxArt.cpp install/DiscImage.cpp install/RomHeader.cpp)
 target_include_directories(hlds_install PUBLIC install
-    PRIVATE "${REPO_ROOT}/shared") # (HlGame.hpp: which games, in which folders)
+    PRIVATE "${REPO_ROOT}/shared" # (HlGame.hpp: which games, in which folders)
+    "${REPO_ROOT}/thirdparty") # (stb/stb_image.h: Steam's covers are JPEG files)
 target_compile_features(hlds_install PUBLIC cxx_std_20)
 # (What unpacks the PlayStation 2 disc is the converter's: Ps2Disc.hpp.)
 target_link_libraries(hlds_install PUBLIC hlds_convert_core)

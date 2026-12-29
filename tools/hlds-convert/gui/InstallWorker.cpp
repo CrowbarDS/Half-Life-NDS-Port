@@ -26,7 +26,9 @@
 #include <unistd.h>
 #endif
 
+#include "BoxArt.hpp"
 #include "BundledRom.hpp"
+#include "Detect.hpp"
 #include "Install.hpp"
 #include "hlds/Converter.hpp"
 #include "hlds/Ps2Disc.hpp"
@@ -669,6 +671,19 @@ bool InstallWorker::copy(QString &why)
                      : ini == hlds::install::IniPut::Moved
                          ? QStringLiteral("Online play: the project's relay, at its new address")
                          : QStringLiteral("Online play: the card's own server.ini is kept"));
+    }
+    // The games' covers, for a card's menu that shows them. (The games are
+    // on the card without them: one that can't be written is only said.)
+    {
+        std::vector<std::filesystem::path> steam = detect::steam();
+        for (const Job::Game &game : job_.games)
+            steam.push_back(hlds::install::steamOf(toPath(game.folder)));
+        hlds::install::Covers covers;
+        std::string coverWhy;
+        if (!hlds::install::putCovers(toPath(job_.card), steam, covers, coverWhy))
+            emit logLine(QStringLiteral("A cover could not be written: %1").arg(QString::fromStdString(coverWhy)));
+        else if (const std::string said = hlds::install::describe(covers); !said.empty())
+            emit logLine(QString::fromStdString(said));
     }
 #ifndef Q_OS_WIN
     // All of it on the card itself, not waiting in the system's memory.

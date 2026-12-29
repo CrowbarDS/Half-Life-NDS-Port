@@ -4835,6 +4835,21 @@ reads it. Without the file a ROM keeps its own icon. A host offering the
 game by Download Play sends the same icon in its beacons, in place of the
 guest program's.
 
+**The games' covers** (`install/BoxArt.cpp`). A card with TWiLight Menu++
+(`_nds/TWiLightMenu/`) or Pico Launcher (`_pico/`) is given a cover for each
+game whose ROM is at its root; a card with neither gets nothing. The
+picture is the tall one Steam keeps of the game on the computer
+(`appcache/librarycache`: three layouts, by Steam's version; a JPEG, or a
+PNG under the same name, read by `thirdparty/stb`), so none is in this
+repository. It is cut to a DS cover's shape, all of its width and the part
+with the emblem and the name: 128x115 as a PNG for TWiLight, under the
+44 KB it can keep in memory, and 106x96 of a 128x96 BMP of 256 colours for
+Pico. Both go by the ROM's file name (`boxart/<name>.nds.png`,
+`covers/user/<name>.nds.bmp`), which both menus look for first: a ROM not
+made for a 3DS has the game code `####`, which says nothing. A ROM renamed
+loses its cover. One already there, by name or by code, is never written
+over.
+
 Inside an archive, what shrinks well is LZ77-compressed (the DS's own BIOS
 format, undone by the engine as the member is read): levels and models
 come to about half. A member is compressed only if it is a kilobyte or more

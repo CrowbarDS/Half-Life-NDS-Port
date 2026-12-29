@@ -91,16 +91,22 @@ namespace
 
 namespace detect
 {
-    std::vector<GameFolder> games(const QString &remembered)
+    std::vector<std::filesystem::path> steam()
     {
-        const QString home = QDir::homePath();
-        std::vector<std::filesystem::path> roots = steamRoots(toPath(home), kSystem);
+        std::vector<std::filesystem::path> roots = steamRoots(toPath(QDir::homePath()), kSystem);
 #ifdef Q_OS_WIN
-        const QSettings steam(QStringLiteral("HKEY_CURRENT_USER\\Software\\Valve\\Steam"), QSettings::NativeFormat);
-        const QString path = steam.value(QStringLiteral("SteamPath")).toString();
+        const QSettings settings(QStringLiteral("HKEY_CURRENT_USER\\Software\\Valve\\Steam"), QSettings::NativeFormat);
+        const QString path = settings.value(QStringLiteral("SteamPath")).toString();
         if (!path.isEmpty())
             roots.insert(roots.begin(), toPath(path));
 #endif
+        return roots;
+    }
+
+    std::vector<GameFolder> games(const QString &remembered)
+    {
+        const QString home = QDir::homePath();
+        const std::vector<std::filesystem::path> roots = steam();
         std::vector<std::filesystem::path> others;
         if (!remembered.isEmpty())
             others.push_back(toPath(remembered));

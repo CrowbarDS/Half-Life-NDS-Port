@@ -7,6 +7,7 @@
 #include <fstream>
 #include <string>
 
+#include "BoxArt.hpp"
 #include "BundledRom.hpp"
 #include "HlIcon.hpp"
 #include "HlManifest.hpp"
@@ -741,6 +742,138 @@ namespace
         check(editionOnCard(root, hldata::kGameHalfLife) == hldata::kEditionPc, "edition: one that can't be read is the PC's");
         check(editionOnCard(root, hldata::kGameCount) == -1, "edition: no such game");
     }
+
+    /// A picture made for this test, 48 x 72: red and green over blue and
+    /// yellow, as a JPEG file.
+    constexpr std::uint8_t kFourColours[] = {
+            0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01,
+            0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43, 0x00, 0x0D, 0x09, 0x0A, 0x0B, 0x0A, 0x08, 0x0D, 0x0B, 0x0A, 0x0B, 0x0E,
+            0x0E, 0x0D, 0x0F, 0x13, 0x20, 0x15, 0x13, 0x12, 0x12, 0x13, 0x27, 0x1C, 0x1E, 0x17, 0x20, 0x2E, 0x29, 0x31,
+            0x30, 0x2E, 0x29, 0x2D, 0x2C, 0x33, 0x3A, 0x4A, 0x3E, 0x33, 0x36, 0x46, 0x37, 0x2C, 0x2D, 0x40, 0x57, 0x41,
+            0x46, 0x4C, 0x4E, 0x52, 0x53, 0x52, 0x32, 0x3E, 0x5A, 0x61, 0x5A, 0x50, 0x60, 0x4A, 0x51, 0x52, 0x4F, 0xFF,
+            0xDB, 0x00, 0x43, 0x01, 0x0E, 0x0E, 0x0E, 0x13, 0x11, 0x13, 0x26, 0x15, 0x15, 0x26, 0x4F, 0x35, 0x2D, 0x35,
+            0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F,
+            0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F,
+            0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F, 0xFF, 0xC0, 0x00, 0x11,
+            0x08, 0x00, 0x48, 0x00, 0x30, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xFF, 0xC4, 0x00,
+            0x18, 0x00, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x05, 0x07, 0x03, 0x06, 0xFF, 0xC4, 0x00, 0x1B, 0x10, 0x01, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x13, 0x15, 0x62, 0x64, 0xA1, 0xA3, 0xE1, 0xFF, 0xC4,
+            0x00, 0x1A, 0x01, 0x01, 0x00, 0x02, 0x03, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x06, 0x02, 0x04, 0x01, 0x05, 0x07, 0x03, 0xFF, 0xC4, 0x00, 0x2B, 0x11, 0x00, 0x01, 0x00, 0x05, 0x0B,
+            0x04, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x04, 0x06, 0x11, 0x03,
+            0x13, 0x14, 0x31, 0x41, 0x43, 0x51, 0x52, 0x82, 0xA1, 0xD1, 0x15, 0x21, 0xC1, 0xC2, 0x33, 0x71, 0xB1, 0xFF,
+            0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3F, 0x00, 0x8C, 0x03, 0x5A, 0x2E, 0x0A,
+            0x89, 0x6A, 0x88, 0x2C, 0x16, 0x79, 0xAE, 0xB5, 0x78, 0x00, 0x22, 0x15, 0x25, 0x80, 0xF5, 0x3A, 0x98, 0x54,
+            0x4B, 0x54, 0x41, 0x60, 0xB3, 0xCD, 0x75, 0xAB, 0xC0, 0x01, 0x10, 0xA9, 0x1A, 0x35, 0x39, 0x23, 0x53, 0x97,
+            0x20, 0xD3, 0xA5, 0xB2, 0x64, 0xDD, 0x3C, 0x89, 0xFA, 0x9B, 0x56, 0x6D, 0x91, 0xC1, 0xD6, 0x35, 0x39, 0x7B,
+            0x29, 0x0D, 0xCE, 0xBE, 0xBC, 0x43, 0x51, 0x1A, 0x78, 0xA4, 0x94, 0x64, 0x9B, 0x99, 0x44, 0x23, 0x18, 0xDB,
+            0x54, 0x31, 0x30, 0x95, 0x92, 0xDB, 0xF3, 0xF7, 0x85, 0x56, 0x57, 0xF5, 0x0C, 0x08, 0xB2, 0x1B, 0x9D, 0x7D,
+            0x24, 0x37, 0x3A, 0xFA, 0xB4, 0x0D, 0x52, 0xA5, 0x71, 0xFC, 0x23, 0x40, 0x67, 0xCB, 0xBA, 0x79, 0x32, 0xE0,
+            0x1D, 0x68, 0xA6, 0x1A, 0x8B, 0x2E, 0x6A, 0x21, 0xCF, 0x65, 0xCE, 0xAF, 0x52, 0xE3, 0x25, 0xA0, 0x00, 0xE2,
+            0xE1, 0x97, 0x00, 0xEC, 0x46, 0x9C, 0x35, 0x10, 0x0E, 0x7B, 0x2E, 0x75, 0x7A, 0x97, 0x19, 0x2D, 0x00, 0x07,
+            0x17, 0x0F, 0xFF, 0xD9};
+
+    /// The covers for the console's menus (BoxArt.hpp).
+    void testCovers(const fs::path &root)
+    {
+        const auto near = [](const std::uint8_t *at, int a, int b, int c)
+        { return std::abs(at[0] - a) < 14 && std::abs(at[1] - b) < 14 && std::abs(at[2] - c) < 14; };
+        const auto word = [](const std::string &bytes, std::size_t at)
+        {
+            std::uint32_t v = 0;
+            for (std::size_t i = 4; i-- > 0;)
+                v = v << 8 | static_cast<std::uint8_t>(bytes[at + i]);
+            return v;
+        };
+        Picture picture;
+        check(!readPicture({}, picture) && !readPicture(std::span(kFourColours).first(200), picture), "covers: not a whole picture");
+        check(readPicture(kFourColours, picture) && picture.width == 48 && picture.height == 72, "covers: a JPEG read");
+        if (picture.rgb.size() != 48 * 72 * 3)
+            return;
+        // Its whole width, and the part of its height asked for.
+        const Picture top = coverCut(picture, 16, 8, 0), low = coverCut(picture, 16, 8, 1000);
+        check(top.rgb.size() == 16 * 8 * 3 && near(&top.rgb[0], 200, 40, 30) && near(&top.rgb[15 * 3], 30, 180, 50),
+              "covers: cut from the top");
+        check(near(&low.rgb[0], 40, 60, 210) && near(&low.rgb[(8 * 16 - 1) * 3], 230, 220, 40), "covers: ... from the bottom");
+        const Picture tall = coverCut(picture, 4, 16, 0);
+        check(near(&tall.rgb[0], 200, 40, 30) && near(&tall.rgb[(16 * 4 - 1) * 3], 230, 220, 40),
+              "covers: one taller than the picture takes the middle of its width");
+
+        const std::string jpeg(std::begin(kFourColours), std::end(kFourColours));
+        const std::string half = kRomNames[hldata::kGameHalfLife], shift = kRomNames[hldata::kGameBlueShift],
+                          opfor = kRomNames[hldata::kGameOpFor], decay = kRomNames[hldata::kGameDecay];
+        // Where Steam keeps them: a folder a game, one more in it, or all
+        // in one.
+        const fs::path steam = root / "Steam", cache = steam / "appcache/librarycache";
+        put(cache / "70/library_600x900.jpg", jpeg);
+        put(cache / "130/0a1b2c/library_capsule.jpg", jpeg);
+        put(cache / "50_library_600x900.jpg", jpeg);
+        check(steamCover({root / "none", steam}, hldata::kGameHalfLife) == cache / "70/library_600x900.jpg" &&
+                  steamCover({steam}, hldata::kGameBlueShift) == cache / "130/0a1b2c/library_capsule.jpg" &&
+                  steamCover({steam}, hldata::kGameOpFor) == cache / "50_library_600x900.jpg",
+              "covers: found the three ways Steam has kept them");
+        check(steamCover({steam}, hldata::kGameDecay).empty() && steamCover({root / "none"}, hldata::kGameHalfLife).empty(),
+              "covers: none for a game Steam doesn't sell, or has not here");
+        check(steamOf(steam / "steamapps/common/Half-Life/valve") == steam && steamOf(root / "Half-Life/valve").empty(),
+              "covers: the Steam a game's folder is in");
+
+        // A card with neither menu is left as it is.
+        const fs::path card = root / "card";
+        for (const std::string &name : {half, shift, decay})
+            put(card / name);
+        Covers done;
+        std::string why;
+        check(putCovers(card, {steam}, done, why) && done.put.empty() && describe(done).empty() && !fs::exists(card / "_nds") &&
+                  !fs::exists(card / "_pico"),
+              "covers: nothing for a card with no such menu");
+
+        // One with both (their folders in whatever case the card has them).
+        fs::create_directories(card / "_nds/twilightmenu");
+        fs::create_directories(card / "_pico");
+        const fs::path art = card / "_nds/twilightmenu/boxart", user = card / "_pico/covers/user";
+        check(putCovers(card, {steam}, done, why) && done.put == std::vector<int>{hldata::kGameHalfLife, hldata::kGameBlueShift} &&
+                  done.none == std::vector<int>{hldata::kGameDecay} && done.kept.empty(),
+              "covers: one for each game on the card that Steam has one of");
+        check(!fs::exists(art / (opfor + ".png")) && !fs::exists(art / (decay + ".png")), "covers: ... and for no other");
+        const std::string png = read(art / (shift + ".png")), bmp = read(user / (shift + ".bmp"));
+        check(png.size() > 100 && png.size() <= kTwilightMost && png.compare(0, 8, "\x89PNG\r\n\x1A\n") == 0 && static_cast<std::uint8_t>(png[19]) == 128 &&
+                  static_cast<std::uint8_t>(png[23]) == 115,
+              "covers: TWiLight Menu++'s size, small enough for it to keep");
+        // (Header 8 + 25, the data's 8, zlib's 2, a block's 5, a row's filter.)
+        Picture back;
+        check(readPicture(std::span(reinterpret_cast<const std::uint8_t *>(png.data()), png.size()), back) && back.width == 128 &&
+                  back.height == 115 && back.rgb == coverCut(picture, 128, 115, 0).rgb,
+              "covers: ... and a sound PNG, read back the same");
+        check(png.size() > 100 && near(reinterpret_cast<const std::uint8_t *>(&png[8 + 25 + 8 + 2 + 5 + 1]), 200, 40, 30),
+              "covers: ... its first pixel");
+        check(bmp.size() == 14 + 40 + 1024 + 128 * 96 && bmp.compare(0, 2, "BM") == 0 && word(bmp, 10) == 0x436 && word(bmp, 14) == 40 &&
+                  word(bmp, 18) == 128 && word(bmp, 22) == 96 && word(bmp, 26) == (8 << 16 | 1) && word(bmp, 30) == 0 && word(bmp, 46) == 0,
+              "covers: Pico Launcher's kind of BMP");
+        if (bmp.size() == 14 + 40 + 1024 + 128 * 96)
+        {
+            const auto colourAt = [&](int x, int y) // (its rows from the bottom up, its colours blue first)
+            { return reinterpret_cast<const std::uint8_t *>(&bmp[54 + 4 * static_cast<std::uint8_t>(bmp[static_cast<std::size_t>(0x436 + (95 - y) * 128 + x)])]); };
+            check(near(colourAt(0, 0), 30, 40, 200) && near(colourAt(105, 0), 50, 180, 30) && near(colourAt(0, 95), 210, 60, 40) &&
+                      near(colourAt(127, 0), 0, 0, 0),
+                  "covers: ... the right way up, the unseen columns black");
+        }
+
+        // What is there stays, the player's own by whichever name.
+        put(art / (half + ".png"), "mine");
+        put(card / opfor);
+        put(art / "WHLO.png", "mine");
+        put(card / "_pico/covers/nds/WHLO.bmp", "mine");
+        check(putCovers(card, {steam}, done, why) && done.put.empty() &&
+                  done.kept == std::vector<int>{hldata::kGameHalfLife, hldata::kGameBlueShift, hldata::kGameOpFor} &&
+                  read(art / (half + ".png")) == "mine" && read(art / (shift + ".png")) == png && !fs::exists(art / (opfor + ".png")),
+              "covers: one that is there already is kept");
+        // A cover that can't be read is none.
+        fs::remove(art / (shift + ".png"));
+        put(cache / "130/0a1b2c/library_capsule.jpg", "not a picture");
+        check(putCovers(card, {steam}, done, why) && done.put.empty() && !fs::exists(art / (shift + ".png")),
+              "covers: a damaged one is left out");
+    }
 } // namespace
 
 int main()
@@ -762,6 +895,7 @@ int main()
     testIcon(root / "i");
     testServerIni(root / "s");
     testStage(root / "st");
+    testCovers(root / "cv");
     testParts();
     testMapChoice();
     testCardModes(root / "m");
