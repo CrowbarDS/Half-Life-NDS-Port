@@ -1,0 +1,28 @@
+// The program's icon and version, as Windows shows them (gui/CMakeLists.txt
+// fills it in).
+#include <winver.h>
+1 ICON "@HLDS_ICON@"
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @HLDS_VERSION_COMMAS@
+PRODUCTVERSION @HLDS_VERSION_COMMAS@
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "CrowbarDS"
+            VALUE "FileDescription", "Half-Life DS Hub"
+            VALUE "FileVersion", "@HLDS_VERSION_TEXT@"
+            VALUE "InternalName", "hlds-convert-gui"
+            VALUE "OriginalFilename", "hlds-convert-gui.exe"
+            VALUE "ProductName", "Half-Life DS Hub"
+            VALUE "ProductVersion", "@HLDS_VERSION_TEXT@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

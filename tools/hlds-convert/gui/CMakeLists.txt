@@ -59,6 +59,28 @@ set_target_properties(hlds-convert-gui PROPERTIES
     MACOSX_BUNDLE ON
 )
 
+# Its icon and version on Windows. (The version is the one it had when CMake
+# was run: enough for a file's properties. What the program says itself is
+# made at every build.)
+if(WIN32)
+    set(HLDS_VERSION_TEXT "unknown")
+    find_package(Git QUIET)
+    if(GIT_FOUND)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" describe --tags --always WORKING_DIRECTORY "${REPO_ROOT}"
+            OUTPUT_VARIABLE HLDS_VERSION_TEXT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    endif()
+    set(HLDS_VERSION_COMMAS "0,0,0,0")
+    if(HLDS_VERSION_TEXT MATCHES "^v([0-9]+)\\.([0-9]+)\\.([0-9]+)(-([0-9]+)-g)?")
+        set(HLDS_VERSION_COMMAS "${CMAKE_MATCH_1},${CMAKE_MATCH_2},${CMAKE_MATCH_3},0")
+        if(CMAKE_MATCH_5)
+            set(HLDS_VERSION_COMMAS "${CMAKE_MATCH_1},${CMAKE_MATCH_2},${CMAKE_MATCH_3},${CMAKE_MATCH_5}")
+        endif()
+    endif()
+    set(HLDS_ICON "${REPO_ROOT}/tools/package/windows/hlds-convert.ico")
+    configure_file("${REPO_ROOT}/tools/package/windows/hub.rc.in" hub.rc @ONLY)
+    target_sources(hlds-convert-gui PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/hub.rc")
+endif()
+
 # The same pages driven with no display, for a test.
 cmake_language(CALL ${hlds_add_executable} hlds-install-check InstallCheck.cpp ${HLDS_INSTALLER_SOURCES})
 target_link_libraries(hlds-install-check

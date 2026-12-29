@@ -130,8 +130,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: windows-x64, runner: windows-2025, msystem: UCRT64, prefix: mingw-w64-ucrt-x86_64 }
-          - { name: windows-arm64, runner: windows-11-arm, msystem: CLANGARM64, prefix: mingw-w64-clang-aarch64 }
+          - { name: windows-x64, arch: x64, runner: windows-2025, msystem: UCRT64, prefix: mingw-w64-ucrt-x86_64 }
+          - { name: windows-arm64, arch: arm64, runner: windows-11-arm, msystem: CLANGARM64, prefix: mingw-w64-clang-aarch64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -215,6 +215,12 @@ jobs:
             find "/$(echo "$MSYSTEM" | tr A-Z a-z)/share/licenses/$pkg" -type f -exec cat {} + >> "$out/THIRD_PARTY_LICENSES" 2>/dev/null || true
           done
           (cd dist && zip -qr "hlds-convert-${{ matrix.name }}.zip" "hlds-convert-${{ matrix.name }}")
+          # The same folder as a setup, put on this Windows and taken off it.
+          iscc="$(cygpath -u "C:\\Program Files (x86)\\Inno Setup 6")/ISCC.exe"
+          version="$(build/cli/hlds-convert.exe --version | tr -d '\r' | cut -d' ' -f2)"
+          MSYS2_ARG_CONV_EXCL='*' "$iscc" /Q "/DSource=$(cygpath -aw "$out")" /DArch=${{ matrix.arch }} "/DVersion=$version" \
+            "/DOut=$(cygpath -aw dist)" "$(cygpath -aw tools/package/windows/hlds-convert.iss)"
+          sh tools/package/windows/check-setup.sh "$PWD/dist/hlds-convert-windows-${{ matrix.arch }}-setup.exe" "$version"
           rm -rf "$out"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -386,6 +392,12 @@ jobs:
           cat "$qt/LICENSE.LGPL3" >> "$out/THIRD_PARTY_LICENSES"
           file "$out"/*.exe
           (cd dist && zip -qr hlds-convert-windows-x86.zip hlds-convert-windows-x86)
+          # The same folder as a setup, put on this Windows and taken off it.
+          iscc="$(cygpath -u "C:\\Program Files (x86)\\Inno Setup 6")/ISCC.exe"
+          version="$(build/cli/hlds-convert.exe --version | tr -d '\r' | cut -d' ' -f2)"
+          MSYS2_ARG_CONV_EXCL='*' "$iscc" /Q "/DSource=$(cygpath -aw "$out")" /DArch=x86 "/DVersion=$version" \
+            "/DOut=$(cygpath -aw dist)" "$(cygpath -aw tools/package/windows/hlds-convert.iss)"
+          sh tools/package/windows/check-setup.sh "$PWD/dist/hlds-convert-windows-x86-setup.exe" "$version"
           rm -rf "$out"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
