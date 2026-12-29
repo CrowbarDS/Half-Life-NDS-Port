@@ -47,6 +47,7 @@ import { latestReleaseUrl, page } from "../data/site";
           </div>
           <div class="get-side">
             <a class="alt" id="alt-cli" href={latestReleaseUrl}><span><span class="t">Command line only</span><span class="d" id="alt-cli-d">No window, for scripts and servers</span></span><span class="s" id="alt-cli-s"></span></a>
+            <a class="alt" id="alt-zip" href={latestReleaseUrl} hidden><span><span class="t">Portable .zip</span><span class="d">Unpack and run, nothing installed</span></span><span class="s" id="alt-zip-s"></span></a>
             <a class="alt" id="alt-deb" href={latestReleaseUrl} hidden><span><span class="t">Debian, Ubuntu, Mint</span><span class="d">A .deb package: Debian 13, Ubuntu 24.04 and later</span></span><span class="s" id="alt-deb-s"></span></a>
             <a class="alt" id="alt-pkg" href={latestReleaseUrl} hidden><span><span class="t">Arch, Manjaro, EndeavourOS</span><span class="d">A pacman package</span></span><span class="s" id="alt-pkg-s"></span></a>
             <a class="alt" id="alt-tar" href={latestReleaseUrl} hidden><span><span class="t">Plain folder</span><span class="d">Unpack and run, no FUSE or install needed</span></span><span class="s" id="alt-tar-s"></span></a>
@@ -84,8 +85,8 @@ import { latestReleaseUrl, page } from "../data/site";
 
     <div data-guide="windows" class="section-body">
       <ol class="steps">
-        <li><h3>Unzip the package</h3><p class="dim">Right-click the downloaded <code>.zip</code> and choose <b>Extract All</b>. Keep the files together: the program needs the files beside it.</p></li>
-        <li><h3>Open the installer</h3><p class="dim">Open <code>hlds-convert-gui.exe</code> in the extracted folder. If Windows SmartScreen says it protected your PC, choose <b>More info</b>, then <b>Run anyway</b>: the program isn't signed by a paid certificate.</p></li>
+        <li><h3>Run the setup</h3><p class="dim">Open the downloaded <code>.exe</code>. If Windows SmartScreen says it protected your PC, choose <b>More info</b>, then <b>Run anyway</b>: the program isn't signed by a paid certificate. It installs for your account only.</p></li>
+        <li><h3>Open Half-Life DS Hub</h3><p class="dim">It is in the Start menu. Choose <b>Install games</b>.</p></li>
         <InstallerSteps eject="Eject the card safely" />
       </ol>
       <details>
@@ -99,8 +100,19 @@ import { latestReleaseUrl, page } from "../data/site";
           </ul>
         </div>
       </details>
+      <details>
+        <summary>Update, uninstall, or run it without installing</summary>
+        <div class="inner dim">
+          <ul class="ticks">
+            <li><b>Update:</b> the hub says when a new version is out. <b>Update now</b> downloads it, checks it and opens it again.</li>
+            <li><b>Uninstall:</b> <b>Settings &gt; Apps &gt; Installed apps</b>, then <b>Half-Life DS Hub</b>. It asks whether to delete the converted files, which can take gigabytes. Your SD card and the backups of your saved games are never touched.</li>
+            <li><b>Without installing:</b> take the portable <code>.zip</code>, choose <b>Extract All</b>, and open <code>hlds-convert-gui.exe</code> in the folder. Keep the files together.</li>
+          </ul>
+        </div>
+      </details>
       <CommandLine
-        intro="The same folder has hlds-convert.exe. In PowerShell, from that folder:"
+        intro="hlds-convert.exe is installed beside the hub. In PowerShell:"
+        setup={'cd "$env:LOCALAPPDATA\\Programs\\Half-Life DS"'}
         run={".\\hlds-convert.exe"}
         game={'"C:\\Program Files (x86)\\Steam\\steamapps\\common\\Half-Life\\valve"'}
         card={"E:\\"}
@@ -110,7 +122,7 @@ import { latestReleaseUrl, page } from "../data/site";
 
     <div data-guide="macos" class="section-body">
       <ol class="steps">
-        <li><h3>Unzip the package</h3><p class="dim">Double-click the downloaded <code>.zip</code>. You get <code>hlds-convert-gui.app</code>; you can move it to Applications.</p></li>
+        <li><h3>Unzip the package</h3><p class="dim">Double-click the downloaded <code>.zip</code>. You get <code>hlds-convert-gui.app</code>, the Half-Life DS Hub; you can move it to Applications.</p></li>
         <li><h3>Open it the first time</h3><p class="dim">The app isn't signed by an Apple developer account, so macOS stops a double-click. <b>Right-click</b> (or Control-click) the app and choose <b>Open</b>, then <b>Open</b> again. On recent macOS, if there is no Open button, go to <b>System Settings &gt; Privacy &amp; Security</b> and choose <b>Open Anyway</b>.</p></li>
         <InstallerSteps eject="Eject the card in Finder" />
       </ol>
@@ -129,17 +141,17 @@ import { latestReleaseUrl, page } from "../data/site";
     </div>
 
     <div data-guide="linux" class="section-body">
-      <p class="dim">Four ways to get the same installer, Qt included in each:</p>
+      <p class="dim">Four ways to get the same program, Qt included in each:</p>
       <ul class="ticks dim">
-        <li><b>Debian 13, Ubuntu 24.04 and later, Mint:</b> <code>sudo apt install ./hlds-convert-*.deb</code>, then start <i>Half-Life DS Installer</i> from your applications (or run <code>hlds-convert-gui</code>).</li>
+        <li><b>Debian 13, Ubuntu 24.04 and later, Mint:</b> <code>sudo apt install ./hlds-convert-*.deb</code>, then start <i>Half-Life DS Hub</i> from your applications (or run <code>hlds-convert-gui</code>).</li>
         <li><b>Arch, Manjaro, EndeavourOS:</b> <code>sudo pacman -U hlds-convert-*.pkg.tar.zst</code>, then the same.</li>
-        <li><b>Any other distribution:</b> the AppImage, as below.</li>
+        <li><b>Any other distribution:</b> the AppImage, as below. It is the one that updates itself.</li>
         <li><b>No FUSE, or no rights to install:</b> the plain folder: unpack the <code>.tar.gz</code> (not the <code>cli</code> one) and run <code>hlds-convert-gui</code> in it.</li>
       </ul>
       <p class="dim small">Older systems (Debian 12, Ubuntu 22.04) are not supported by any of them: their C library is too old.</p>
       <ol class="steps">
         <li><h3>Make the AppImage runnable</h3><p class="dim">In your file manager, open the file's properties and allow it to run as a program, or in a terminal:</p><pre><code>chmod +x hlds-convert-*.AppImage</code></pre></li>
-        <li><h3>Open the installer</h3><p class="dim">Double-click it, or run <code>./hlds-convert-*.AppImage</code>. AppImages need FUSE 2: if it refuses to start, install <code>libfuse2</code> (<code>libfuse2t64</code> on Ubuntu 24.04 and later), or run it with <code>--appimage-extract-and-run</code>.</p></li>
+        <li><h3>Open the hub</h3><p class="dim">Double-click it, or run <code>./hlds-convert-*.AppImage</code>. AppImages need FUSE 2: if it refuses to start, install <code>libfuse2</code> (<code>libfuse2t64</code> on Ubuntu 24.04 and later), or run it with <code>--appimage-extract-and-run</code>.</p></li>
         <InstallerSteps eject="Unmount the card" />
       </ol>
       <details>

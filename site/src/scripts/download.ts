@@ -199,7 +199,12 @@ function render(): void {
     word.textContent = "Open the release page";
   }
 
-  // The command line: Windows has it inside the zip.
+  // Windows: the same with no setup.
+  const zip = el<HTMLAnchorElement>("alt-zip");
+  zip.hidden = state.os !== "windows";
+  if (!zip.hidden) setAlt(zip, el("alt-zip-s"), findAsset(arch.zip));
+
+  // The command line: Windows has it beside the window.
   const cli = el<HTMLAnchorElement>("alt-cli");
   cli.hidden = state.os === "windows";
   if (!cli.hidden) {
@@ -209,7 +214,7 @@ function render(): void {
     setAlt(cli, el("alt-cli-s"), findAsset(arch.cli));
   }
 
-  // Linux: the same installer as a Debian package, an Arch package, and a
+  // Linux: the same program as a Debian package, an Arch package, and a
   // plain folder.
   for (const kind of ["deb", "pkg", "tar"] as const) {
     const link = el<HTMLAnchorElement>(`alt-${kind}`);

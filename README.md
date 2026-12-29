@@ -41,7 +41,12 @@ DSi mode has four times a DS's memory, so it gets richer content. A DS with the 
 
 ## Getting it
 
-Download the converter for your computer from the [download page](https://crowbards.github.io/Half-Life-NDS-Port/download.html), which picks the right file and explains the installation, or from the [Releases](https://github.com/CrowbarDS/Half-Life-NDS-Port/releases) page. It is the only download: the games' ROMs are built into it. Its installer finds your games and your SD card, asks which console the card is for, and puts each game you choose and its ROM on the card.
+Download the converter for your computer from the [download page](https://crowbards.github.io/Half-Life-NDS-Port/download.html), which picks the right file and explains the installation, or from the [Releases](https://github.com/CrowbarDS/Half-Life-NDS-Port/releases) page. It is the only download: the games' ROMs are built into it. It opens on a hub, which:
+
+- **installs the games:** it finds your copy and your SD card, asks which console the card is for, and puts each game you choose and its ROM on the card;
+- **looks after the card:** it says which games are behind, updates their programs, and backs up your saved games;
+- **shows who is playing online**, in numbers, never names;
+- **says when a new version is out**, and updates itself on Windows and as an AppImage.
 
 Half-Life can also come from its PlayStation 2 disc: choose an image of the disc (`.bin`/`.cue` or `.iso`), or a folder with its files. You get that version's own maps, models and music, and Decay with them. It is best on a DSi: a few of its maps are too big for a DS. A card can hold both the PC version and the PlayStation 2 one: install one, then the other, and the title screen lets you change between them. Each has its own saved games and achievements. Decay is different: a card holds only one version of it.
 
