@@ -1646,6 +1646,9 @@ Milestone 11, "levels of detail".
     distance more, with the ordinary test. It then shows over what stands
     that close in front of its wall: 4 units at 20 degrees, as the test's
     own at 45 (tools/hwtest/markpull, on a DSi). Signs keep the test. One
+    on a pane of glass or a grate is always drawn nearer: those are drawn
+    after the marks, and glass leaves no depth for the test to find (the
+    Hazard Course's BREAKABLE and UNBREAKABLE). One
     on a door or a pane goes with it. What the pass draws of them is
     counted as they are seen, a stain on the floor ahead as the sliver it
     is -- those that the room runs out for, and those far off, thinning out

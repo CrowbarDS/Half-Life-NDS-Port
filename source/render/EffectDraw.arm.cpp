@@ -955,12 +955,12 @@ namespace hlrt
         /// Draw a mark's pieces: from `base` (its place, quarter units), its
         /// picture from texel (s0, t0) to (s1, t1). Each piece facing the
         /// eye, pulled towards it as its own wall is met (`cosine`, the
-        /// mark's, for those on its wall), with the depth test the same
-        /// as the mark's otherwise (drawDecals). The polygon format is set
+        /// mark's, for those on its wall) under `steep`, with the depth test
+        /// the same as the mark's otherwise (drawDecals). The polygon format is set
         /// here, as each piece's pull asks.
         [[gnu::noinline]] void drawPieces(const std::uint8_t *bytes, const std::int32_t *base, const std::int32_t *eye,
                                           const std::int32_t *toEye, std::int32_t distance, int cosine,
-                                          const fx *normal, int steep, bool isSign, int alpha, int id, int polyMode,
+                                          const fx *normal, int steep, int alpha, int id, int polyMode,
                                           int s0, int t0, int s1, int t1)
         {
             const auto &head = *reinterpret_cast<const MarkPiecesHead *>(bytes);
@@ -989,7 +989,7 @@ namespace hlrt
                     look = distance > 0 ? static_cast<int>(facing * 32 / distance) : 4096;
                     look = look > 4096 ? 4096 : look;
                 }
-                const int pull = look < steep && !isSign ? markPull(look) : 0;
+                const int pull = look < steep ? markPull(look) : 0;
                 if (pull != lastPull)
                 {
                     NEA_PolyFormat(alpha, id, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE,
@@ -1904,6 +1904,14 @@ namespace hlrt
                 boundMaterial = wanted;
             }
             const int cosine = cosineOf[slot];
+            // Under this it is pulled toward the eye: always, on a pane or a
+            // grate -- that is drawn after the marks, and a pane leaves no
+            // depth at all, so nothing there is at the mark's. (It leaves its
+            // own depth then: the pane goes behind it, as in the game.)
+            // Never, for a sign on a wall (seldom seen edge-on).
+            const bool through = decal.brush >= 0 && worldDraw.brushSeeThrough(decal.brush);
+            const int steep = through ? 4097 : (isSign ? 0 : kMarkSteep);
+            const int mode = static_cast<int>(worldDraw.polygonMode()) | (through ? NEA_TRANS_DEPTH_UPDATE : 0);
             // Its last three seconds it fades: nothing else thins it out.
             const int alpha = markAlpha(decal.leftMs);
             // Cut to the faces under it (the converter's, as the game lays
@@ -1935,8 +1943,8 @@ namespace hlrt
                 }
                 const std::int32_t toEye[3] = {fxToInt(camera.pos[0] - place[0]), fxToInt(camera.pos[1] - place[1]),
                                                fxToInt(camera.pos[2] - place[2])};
-                drawPieces(pieces, base, eye, toEye, list[next].near, cosine, decal.normal, kMarkSteep, isSign, alpha,
-                           shape.id, static_cast<int>(worldDraw.polygonMode()), s0, t0, s1, t1);
+                drawPieces(pieces, base, eye, toEye, list[next].near, cosine, decal.normal, steep, alpha,
+                           shape.id, mode, s0, t0, s1, t1);
                 shown |= std::uint64_t(1) << slot;
                 ++drawn;
                 continue;
@@ -1952,12 +1960,10 @@ namespace hlrt
             // front of its wall (tools/hwtest/markpull, measured on a DSi:
             // whole marks at 20 degrees where the test kept none of the far
             // ones; 4 units at 20 degrees, as the test's own at 45).
-            // (Signs keep the test: seldom seen edge-on.)
             // (Of 4096: how much nearer the eye. HlMarkPlan.hpp.)
-            const int pull = cosine < kMarkSteep && !isSign ? markPull(cosine) : 0;
+            const int pull = cosine < steep ? markPull(cosine) : 0;
             NEA_PolyFormat(alpha, shape.id, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE,
-                           static_cast<NEA_OtherFormatEnum>(static_cast<int>(worldDraw.polygonMode()) |
-                                                            (pull == 0 ? kDepthEqual : 0)));
+                           static_cast<NEA_OtherFormatEnum>(mode | (pull == 0 ? kDepthEqual : 0)));
             // The picture's corners in its texture: a sign's its sprite's
             // first frame; a mark's its place in the map's sheet, lying as
             // its wall's texture does (shapeMake).
