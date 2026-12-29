@@ -21,7 +21,7 @@
 # versions.env. Only those two files and fetch.sh go into the image, so it holds the tools and nothing of
 # the game or of this repository.
 
-ARG BLOCKSDS_IMAGE=skylyrac/blocksds:slim-v2.0.2@sha256:4beb24adee65fcf352df5c9740ddab752b675fca36868508f325645e6509adb2
+ARG BLOCKSDS_IMAGE=skylyrac/blocksds:slim-v2.1.0@sha256:243a60f699c532b3b3d0a56a3931c1e7226bb3d34b283c0f789a684956c01832
 # (Its tag is TEAK_LLVM_COMMIT of versions.env, which the copy is checked by.)
 ARG TEAK_LLVM_IMAGE=ghcr.io/crowbards/half-life-nds-port-teak-llvm:1ef439c1f2f647255f9c604ddd61b95c4b96a879
 ARG WITH_TEAK=0
@@ -58,6 +58,9 @@ COPY versions.env fetch.sh blocksds-*.patch /opt/hlds/
 #                        allocation at once are not given the same memory
 #   dsi-sd               a program with a DS header running in DSi mode is
 #                        offered the SD card
+#   sdmmc-read           a read of the DSi's SD card is over only once all of
+#                        it is in memory: a program told too early read what
+#                        was there before, and no error said so
 ARG SDK_JOBS=4
 RUN . /opt/hlds/versions.env && \
     sh /opt/hlds/fetch.sh "$BLOCKSDS_REPO" "$BLOCKSDS_COMMIT" /tmp/blocksds libs sys && \

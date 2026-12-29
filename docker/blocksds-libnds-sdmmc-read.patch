@@ -1,0 +1,137 @@
+diff --git a/source/arm7/storage/storage_fifo.twl.c b/source/arm7/storage/storage_fifo.twl.c
+index 1e71732f..efa08fe3 100644
+--- a/source/arm7/storage/storage_fifo.twl.c
++++ b/source/arm7/storage/storage_fifo.twl.c
+@@ -243,13 +243,32 @@ static u32 sdmmcReadSectors(const u8 devNum, u32 sect, u8 *buf, u32 count, bool
+     }
+     else if (word_aligned)
+     {
++        // The channel is told how many words there are in total (instead of
++        // repeating until it is stopped) so that it can say when the last of
++        // them has been written to RAM.
+         REG_NDMA_SRC(NDMA_CHANNEL) = (u32) getTmioFifo(getTmioRegs(0));
+         REG_NDMA_DEST(NDMA_CHANNEL) = (u32)buf;
++        REG_NDMA_LENGTH(NDMA_CHANNEL) = count * (512 / 4);
+         REG_NDMA_BLENGTH(NDMA_CHANNEL) = 512 / 4;
+         REG_NDMA_BDELAY(NDMA_CHANNEL) = NDMA_BDELAY_DIV_1 | NDMA_BDELAY_CYCLES(0);
+-        REG_NDMA_CR(NDMA_CHANNEL) = NDMA_ENABLE | NDMA_REPEAT | NDMA_BLOCK_SCALER(4)
++        REG_NDMA_CR(NDMA_CHANNEL) = NDMA_ENABLE | NDMA_BLOCK_SCALER(4)
+                                   | NDMA_SRC_FIX | NDMA_DST_INC | NDMA_START_SDMMC;
+         result = SDMMC_readSectors(devNum, sect, NULL, count);
++
++        // The controller says that the data has ended when the card has sent
++        // it, not when it has been read from the FIFO: a sector can still be
++        // on its way to RAM. If the ARM9 was told now it could read the old
++        // contents of the buffer, and stopping the channel now could leave
++        // the end of the sector unwritten, with no error in either case.
++        if (result == SDMMC_ERR_NONE)
++        {
++            u32 tries = 1000 * 1000; // A sector takes a few hundred cycles
++            while (ndmaBusy(NDMA_CHANNEL) && (tries > 0))
++                tries--;
++
++            if (tries == 0)
++                result = SDMMC_ERR_SECT_RW;
++        }
+         REG_NDMA_CR(NDMA_CHANNEL) = 0;
+     }
+     else
+diff --git a/source/arm9/storage/sdmmc.c b/source/arm9/storage/sdmmc.c
+index 7d95117b..61a4150b 100644
+--- a/source/arm9/storage/sdmmc.c
++++ b/source/arm9/storage/sdmmc.c
+@@ -4,8 +4,12 @@
+ // Copyright (C) 2011-2017 Dave Murphy (WinterMute)
+ 
+ #include <stdbool.h>
++#include <stdint.h>
++#include <string.h>
++
+ #include <nds/arm9/cache.h>
+ #include <nds/arm9/sdmmc.h>
++#include <nds/cothread.h>
+ #include <nds/disc_io.h>
+ #include <nds/fifocommon.h>
+ #include <nds/fifomessages.h>
+@@ -49,6 +53,60 @@ static u32 TWL_FUNC(sdmmc_fifo_sectors)(uint32_t cmd, sec_t sector, sec_t numSec
+     return result;
+ }
+ 
++// While the ARM7 writes to a buffer, the ARM9 can run other threads and
++// interrupt handlers. If the first or last cache line of the buffer is shared
++// with other data and that data is used in the meantime, the line is loaded in
++// the cache with the old contents of the buffer. They are what the reader sees
++// afterwards and, if the other data was modified, they are eventually written
++// over what the card has sent. No cache operation can fix that afterwards, so
++// the ARM7 only gets buffers that don't share any line.
++
++#define CACHE_LINE      32
++#define SECTOR_BYTES    512
++#define BOUNCE_SECTORS  16
++
++// Zeroed memory is a mutex that isn't taken.
++static u8 TWL_BSS_VAR(sdmmc_bounce)[BOUNCE_SECTORS * SECTOR_BYTES] __attribute__((aligned(CACHE_LINE)));
++static comutex_t TWL_BSS_VAR(sdmmc_bounce_mutex);
++
++static bool TWL_FUNC(sdmmc_read)(uint32_t cmd, sec_t sector, sec_t numSectors, void *buffer)
++{
++    const u32 offset = (uintptr_t)buffer & (CACHE_LINE - 1);
++
++    if (offset == 0)
++        return sdmmc_fifo_sectors(cmd, sector, numSectors, buffer) == 0;
++
++    u8 *dest = buffer;
++
++    // The start of a long read: all sectors but the ones that fit in the
++    // bounce buffer, read to the first line that is only of this buffer, and
++    // moved back to their place.
++    if (numSectors > BOUNCE_SECTORS)
++    {
++        const sec_t direct = numSectors - BOUNCE_SECTORS;
++        u8 *aligned = dest + (CACHE_LINE - offset);
++
++        if (sdmmc_fifo_sectors(cmd, sector, direct, aligned) != 0)
++            return false;
++
++        memmove(dest, aligned, direct * SECTOR_BYTES);
++
++        dest += direct * SECTOR_BYTES;
++        sector += direct;
++        numSectors = BOUNCE_SECTORS;
++    }
++
++    comutex_acquire(&sdmmc_bounce_mutex);
++
++    bool ok = sdmmc_fifo_sectors(cmd, sector, numSectors, sdmmc_bounce) == 0;
++    if (ok)
++        memcpy(dest, sdmmc_bounce, numSectors * SECTOR_BYTES);
++
++    comutex_release(&sdmmc_bounce_mutex);
++
++    return ok;
++}
++
+ bool TWL_FUNC(sdmmc_ClearStatus)(void)
+ {
+     return true;
+@@ -99,17 +157,17 @@ bool TWL_FUNC(sdmmc_IsInserted)(void)
+ 
+ bool TWL_FUNC(nand_ReadSectors)(sec_t sector, sec_t numSectors, void *buffer)
+ {
+-    return sdmmc_fifo_sectors(SDMMC_NAND_READ_SECTORS, sector, numSectors, buffer) == 0;
++    return sdmmc_read(SDMMC_NAND_READ_SECTORS, sector, numSectors, buffer);
+ }
+ 
+ bool TWL_FUNC(nand_ReadSectorsCrypt)(sec_t sector, sec_t numSectors, void *buffer)
+ {
+-    return sdmmc_fifo_sectors(SDMMC_NAND_READ_ENCRYPTED_SECTORS, sector, numSectors, buffer) == 0;
++    return sdmmc_read(SDMMC_NAND_READ_ENCRYPTED_SECTORS, sector, numSectors, buffer);
+ }
+ 
+ bool TWL_FUNC(sdmmc_ReadSectors)(sec_t sector, sec_t numSectors, void *buffer)
+ {
+-    return sdmmc_fifo_sectors(SDMMC_SD_READ_SECTORS, sector, numSectors, buffer) == 0;
++    return sdmmc_read(SDMMC_SD_READ_SECTORS, sector, numSectors, buffer);
+ }
+ 
+ bool TWL_FUNC(nand_WriteSectors)(sec_t sector, sec_t numSectors, const void *buffer)
