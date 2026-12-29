@@ -1635,7 +1635,8 @@ Milestone 11, "levels of detail".
     Scientists and guards can be hurt and killed, and the scene that needed
     them goes without. The stains the map's makers left (its unnamed
     `infodecal`s) are on the walls near the player: the nearest sixteen on
-    a DS and thirty-two on a DSi within 640 units, each as large as its
+    a DS (and eight signs more: a letter each) and thirty-two on a DSi
+    within 640 units, each as large as its
     picture is in the game, each one itself -- two side by side are never
     made one. Each is drawn as one quad in its wall's plane with the
     hardware's "same depth" test, which is what that test is for -- but

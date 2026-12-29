@@ -1928,13 +1928,17 @@ namespace hldata
         /// leave; the rest wait until the player comes near. A map may have
         /// a hundred and more, and the hardware has polygons for a handful.
         inline constexpr int kMarksNear = 32;  ///< the most (a DS keeps half: LogicWorld::marksLimit)
+        /// Signs past `marksLimit`, on a DS: one letter each, a word must
+        /// not lose some (the Hazard Course's two panes say twenty).
+        inline constexpr int kSignsMore = 8;
         inline constexpr int kMarkSight = 640;
         inline void marksNear(LogicWorld &w, const PlayerState &player)
         {
             int near[kMarksNear];
             fx nearD[kMarksNear];
             int count = 0;
-            const int most = w.marksLimit < 1 ? 1 : (w.marksLimit > kMarksNear ? kMarksNear : w.marksLimit);
+            const int limit = w.marksLimit < 1 ? 1 : (w.marksLimit > kMarksNear ? kMarksNear : w.marksLimit);
+            const int most = limit + kSignsMore > kMarksNear ? kMarksNear : limit + kSignsMore;
             for (int i = 0; i < w.recordCount; ++i)
             {
                 const LogicRecord &record = w.records[i];
@@ -1961,7 +1965,10 @@ namespace hldata
                     ++count;
             }
             for (int n = 0; n < count; ++n)
-                markPlace(w, w.records[near[n]]);
+            {
+                if (n < limit || w.records[near[n]].extra[0] == kDecalSign)
+                    markPlace(w, w.records[near[n]]);
+            }
         }
 
         /// The ways between the path nodes, as they are now: a link that

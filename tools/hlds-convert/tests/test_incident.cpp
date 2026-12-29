@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -562,6 +563,37 @@ namespace
         std::printf("test_incident: t0a0b's targets: %d, met at the face %d, missed beside %d\n", tested, onFace, missed);
         check(tested >= 7 && onFace == tested && missed == tested,
               "a shot meets a range target at its face, and misses one it passes beside");
+    }
+
+    /// t0a0b's two panes say BREAKABLE and UNBREAKABLE, a sign a letter: on
+    /// a DS too, which keeps sixteen of a map's marks near the player, all
+    /// twenty are up, each on its pane.
+    void testPaneWords(const char *dir)
+    {
+        const std::unique_ptr<Game> game = load(dir, "t0a0b");
+        if (game == nullptr)
+            return;
+        Game &g = *game;
+        consoleLimits(g.actors, g.logic, false);
+        for (Decal &d : g.actors.decals)
+            d = Decal{};
+        g.player.origin[0] = fxFromInt(-2010);
+        g.player.origin[1] = fxFromInt(700);
+        g.player.origin[2] = fxFromInt(-100);
+        hldata::detail::marksNear(g.logic, g.player);
+        std::map<int, int> letters;
+        int stains = 0;
+        for (const Decal &d : g.actors.decals)
+        {
+            stains += d.active && d.picture != kDecalSign;
+            if (d.active && d.picture == kDecalSign && d.brush >= 0)
+                ++letters[d.brush];
+        }
+        std::printf("test_incident: t0a0b's panes: %zu with letters, %d stains beside them\n", letters.size(), stains);
+        check(letters.size() == 2 && letters.begin()->second + letters.rbegin()->second == 20 &&
+                  (letters.begin()->second == 9 || letters.begin()->second == 11),
+              "a DS has all the letters of BREAKABLE and UNBREAKABLE on their panes");
+        check(stains <= g.logic.marksLimit, "... and no more stains than before");
     }
 
     /// t0a0's numbers, arrows and the rest of its signs (infodecals of
@@ -1801,6 +1833,7 @@ int main()
         testWheelBridge(dir);
         testTargetFace(dir);
         testSigns(dir);
+        testPaneWords(dir);
         testScenes(dir);
         testTripmine(dir);
         testSuitBehindGlass(dir);
