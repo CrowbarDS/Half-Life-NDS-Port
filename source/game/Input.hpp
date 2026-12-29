@@ -41,6 +41,9 @@ namespace hlrt
         static bool lockable();
         static bool lockBar();
 #endif
+        /// Where SPRAY is (kSpray*): as the player has it, or nowhere, on the
+        /// PlayStation 2 version's maps.
+        static std::uint8_t sprayWay();
         /// The list of a slot's weapons, up over the pad or not (for the
         /// touch screen to draw).
         const hldata::WeaponList &weaponList() const { return weaponList_; }

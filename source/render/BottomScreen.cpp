@@ -53,9 +53,9 @@ namespace hlrt
         bool barOfMatch()
         {
 #ifndef HLDS_CHILD
-            return matchBar(netGame.playing(), settings.sprayWay, netGame.talkAllowed() || netGame.solo()) || Input::lockBar();
+            return matchBar(netGame.playing(), Input::sprayWay(), netGame.talkAllowed() || netGame.solo()) || Input::lockBar();
 #else
-            return matchBar(netGame.playing(), settings.sprayWay);
+            return matchBar(netGame.playing(), Input::sprayWay());
 #endif
         }
         // showProgress's STOP, and whether it has been touched since.

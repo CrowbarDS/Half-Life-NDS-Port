@@ -207,6 +207,10 @@ namespace hldata
     inline constexpr std::uint16_t kRuleSwapped = 512;
     /// ... and that is settled: the mission gone on with has them so.
     inline constexpr std::uint16_t kRuleSeatsSet = 1024;
+    /// A match on the PlayStation 2 version's maps: nobody sprays, which it
+    /// had not. (Said for a console sent the game, which is not told whose
+    /// maps they are.)
+    inline constexpr std::uint16_t kRulePs2 = 2048;
     /// What a console sent the game says of itself (Room's v[4]): in DSi mode;
     /// its player has not said yet whether its SD card may be used.
     inline constexpr std::uint8_t kRoomDsi = 1, kRoomAsking = 2;

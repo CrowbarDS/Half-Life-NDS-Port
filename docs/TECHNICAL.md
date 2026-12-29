@@ -2211,7 +2211,7 @@ Milestone 11, "levels of detail".
     (BUTTONS, Spray; the bar's place goes back to WALK and USE), or off.
     Away from the bar, or with TALK in its place, the pause page has SPRAY
     (not on a console sent the game, whose pause page has none).
-    Others' sprays are drawn whichever.
+    There is none on the PlayStation 2 version's maps. Others' sprays are drawn whichever.
   - **Voice** (online, a DSi's, if the host turns it on in its match
     sheet: TALK in SPRAY's place on the touch bar, or a key bound to Talk).
     While TALK is held the ARM7 empties the microphone's FIFO into a ring
@@ -3735,6 +3735,10 @@ or the other if that one can't be read. The settings are the same for both.
 and less its `lip`, but of the size as built: the PC's engine adds 2 to that
 size, this one doesn't (`engineSize`). By the PC's size, a drinks machine's
 button went into the wall behind it.
+
+**No sprays.** It had none, so neither has a match on its maps: no button, no
+settings (`Input::sprayWay`). The host says so in the rules (`kRulePs2`) for
+a console sent the game, which isn't told whose maps they are.
 
 **What its Half-Life has of its own** is a family of the program's
 (`kFamilyPs2`, `HlPs2.hpp`), in the ROM and loaded only with the maps that need

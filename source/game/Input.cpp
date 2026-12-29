@@ -61,6 +61,21 @@ namespace hlrt
     bool Input::lockBar() { return lockable() && !netGame.playing(); }
 #endif
 
+    namespace
+    {
+        /// What is played is the PlayStation 2 version's.
+        bool playsPs2()
+        {
+#if HLDS_WITH(NET)
+            if (netGame.playing() && netGame.match().rules.has(hldata::kRulePs2))
+                return true;
+#endif
+            return hldata::activeEdition == hldata::kEditionPs2;
+        }
+    } // namespace
+
+    std::uint8_t Input::sprayWay() { return playsPs2() ? hldata::kSprayOff : settings.sprayWay; }
+
     HL_ARM void Input::poll(bool playing)
     {
         scanKeys();
@@ -92,9 +107,9 @@ namespace hlrt
         // the controls'.
         const bool longJump = (player.arsenal.have & hldata::kArsenalLongJump) != 0;
 #ifndef HLDS_CHILD
-        const bool matchBar = hldata::matchBar(netGame.playing(), settings.sprayWay, netGame.talkAllowed() || netGame.solo()) || lockBar();
+        const bool matchBar = hldata::matchBar(netGame.playing(), sprayWay(), netGame.talkAllowed() || netGame.solo()) || lockBar();
 #else
-        const bool matchBar = hldata::matchBar(netGame.playing(), settings.sprayWay);
+        const bool matchBar = hldata::matchBar(netGame.playing(), sprayWay());
 #endif
         const hldata::TouchLayout at = hldata::touchLayout(settings.leftHanded, matchBar, settings.jumpWalks, longJump);
         const bool landed = in.touching && !touchWas_;
@@ -115,6 +130,7 @@ namespace hlrt
             theirs.touching = false;
         hldata::ControlSettings controls = settings.controls();
         controls.match = netGame.playing();
+        controls.sprayWay = sprayWay();
 #ifndef HLDS_CHILD
         controls.talk = netGame.talkAllowed();
         controls.openMic = netGame.openMic();

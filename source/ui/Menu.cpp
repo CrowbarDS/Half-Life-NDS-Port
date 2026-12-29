@@ -557,8 +557,8 @@ namespace hlrt
                    (id == kChat && (childConsole || !isDSiMode() || !netGame.online() || netGame.demo() != 0)) ||
                    // (SPRAY: here only when it is not on the touch screen -- TALK has
                    // its place, or it is on a button of its own -- and never when off.)
-                   (id == kSpray && (childConsole || settings.sprayWay == kSprayOff ||
-                                     (settings.sprayWay == kSprayBar && !netGame.talkAllowed()))) ||
+                   (id == kSpray && (childConsole || Input::sprayWay() == kSprayOff ||
+                                     (Input::sprayWay() == kSprayBar && !netGame.talkAllowed()))) ||
 #ifndef HLDS_CHILD
                    // (One or the other, while the match is on; the host plays.)
                    (id == kSpectate && (HLDS_WITH(DECAY) || netGame.isHost() || !netGame.playing() || netGame.watching() || netGame.match().over)) ||
@@ -1503,12 +1503,12 @@ namespace hlrt
                                     {Kind::Value, kTapUse, opt::RowTapUse},          {Kind::Value, kCrouchJump, opt::RowCrouchJump},
                                     {Kind::Value, kPadSide, opt::RowPadSide},        {Kind::Value, kPadUp, opt::RowPadUp},
                                     {Kind::Value, kAutoaim, opt::RowAutoaim},
-#if !HLDS_WITH(DECAY) // (no spray in a mission)
-                                    {Kind::Value, kSprayWay, opt::RowSprayWay},
-#endif
 #ifndef HLDS_CHILD
                                     {Kind::Value, kUseMarks, opt::RowUseMarks},
                                     {Kind::Value, kLockOn, opt::RowLockOn},
+#endif
+#if !HLDS_WITH(DECAY) // (no spray in a mission; the last: noSpray)
+                                    {Kind::Value, kSprayWay, opt::RowSprayWay},
 #endif
         };
         const Row kTouchRows[] = {{Kind::Slider, kAimSpeed, opt::RowAimSpeed},
@@ -1538,6 +1538,11 @@ namespace hlrt
             opt::ActionLock,
 #endif
         };
+        /// No rows about sprays: the PlayStation 2 version of the game has none.
+        bool noSpray() { return !HLDS_WITH(DECAY) && activeEdition == kEditionPs2; }
+        /// The action a row of BUTTONS is for: all of them in their order, but
+        /// SPRAY's where there is none.
+        int rowAction(int row) { return noSpray() && row >= kActionSpray ? row + 1 : row; }
         /// Category `chapter`'s rows (BUTTONS: one an action, made here).
         const Row *settingsRows(int chapter, int &count)
         {
@@ -1546,7 +1551,7 @@ namespace hlrt
             {
             case 0: count = static_cast<int>(sizeof(kSoundRows) / sizeof(kSoundRows[0])); return kSoundRows;
             case 1: count = static_cast<int>(sizeof(kGraphicsRows) / sizeof(kGraphicsRows[0])); return kGraphicsRows;
-            case 2: count = static_cast<int>(sizeof(kControlRows) / sizeof(kControlRows[0])); return kControlRows;
+            case 2: count = static_cast<int>(sizeof(kControlRows) / sizeof(kControlRows[0])) - (noSpray() ? 1 : 0); return kControlRows;
             case 3: count = static_cast<int>(sizeof(kTouchRows) / sizeof(kTouchRows[0])); return kTouchRows;
             case 4:
                 // (SPRAY's, the last: SWITCH in Decay, which a console sent the
@@ -1555,10 +1560,10 @@ namespace hlrt
                 static_assert(kActionSpray == kActionCount - 1);
                 count = HLDS_WITH(DECAY) ? kActionSpray : kActionCount;
 #else
-                count = kActionCount;
+                count = kActionCount - (noSpray() ? 1 : 0);
 #endif
                 for (int a = 0; a < count; ++a)
-                    keyRows[a] = Row{Kind::Value, kKey, kActionName[a]};
+                    keyRows[a] = Row{Kind::Value, kKey, kActionName[rowAction(a)]};
                 return keyRows;
             default: count = static_cast<int>(sizeof(kOtherRows) / sizeof(kOtherRows[0])); return kOtherRows;
             }
@@ -1809,7 +1814,8 @@ namespace hlrt
                 return startRows(count);
             if (page == kPageProfile)
             {
-                count = static_cast<int>(sizeof(kProfileRows) / sizeof(kProfileRows[0]));
+                // (The last two are the spray's.)
+                count = static_cast<int>(sizeof(kProfileRows) / sizeof(kProfileRows[0])) - (noSpray() ? 2 : 0);
                 return kProfileRows;
             }
 #if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
@@ -3090,7 +3096,7 @@ namespace hlrt
                     else if (item.id == kNetSkill)
                         std::snprintf(value, sizeof(value), "%s", kSkillNames[(skill_ - 1) % 3]);
                     else
-                        settingValue(item.id, n, value, sizeof(value));
+                        settingValue(item.id, rowAction(n), value, sizeof(value));
                     const int room = kSheetListWidth - 16 - textWidth(small, item.label.text());
                     const int wide = textWidth(small, value) < room ? textWidth(small, value) : room;
                     drawFitted(band, small, x + kSheetListWidth - 4 - wide, textY, value,
@@ -4754,7 +4760,7 @@ namespace hlrt
                 while (!(fresh & kAssignable & button))
                     button <<= 1;
                 settings.makeCustom();
-                assignKey(settings.keys, capturing_, button, HLDS_WITH(DECAY));
+                assignKey(settings.keys, rowAction(capturing_), button, HLDS_WITH(DECAY));
                 capturing_ = -1;
                 sound.ui(kUiSoundTick);
                 drawSheetList();

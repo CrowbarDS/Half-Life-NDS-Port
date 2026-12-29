@@ -19,6 +19,7 @@
 #include "game/Game.hpp"
 #include "game/Families.hpp"
 #include "game/GameApi.hpp"
+#include "game/Input.hpp"
 #include "Guard.hpp"
 #include "game/Player.hpp"
 #include "render/BottomScreen.hpp"
@@ -213,7 +214,8 @@ namespace hlrt
             (settings.hostAutoaim ? kRuleAutoaim : 0) | (guestsOffered() ? kRuleGuests : 0) |
             (isDSiMode() && !online() ? kRuleCopies : 0) |
             (settings.hostVoice != kHostVoiceOff && online() ? kRuleVoice : 0) |
-            (settings.hostVoice == kHostVoiceOpenMic && online() ? kRuleOpenMic : 0));
+            (settings.hostVoice == kHostVoiceOpenMic && online() ? kRuleOpenMic : 0) |
+            (activeEdition == kEditionPs2 ? kRulePs2 : 0));
         rules.most = settings.maxPlayers;
         rules.frags = static_cast<std::uint8_t>(settings.fragLimit);
         rules.minutes = static_cast<std::uint8_t>(settings.minuteLimit);
@@ -5631,7 +5633,7 @@ namespace hlrt
 
     bool NetGame::spray()
     {
-        if (HLDS_WITH(DECAY) || phase_ != Phase::Playing || match_.steppedOut)
+        if (HLDS_WITH(DECAY) || phase_ != Phase::Playing || match_.steppedOut || Input::sprayWay() == kSprayOff)
             return false;
         if (!netSpray(match_, game.logic, player.state, camera.pos, camera.forward))
             return false;
