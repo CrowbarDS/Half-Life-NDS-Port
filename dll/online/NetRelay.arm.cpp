@@ -32,6 +32,7 @@
 // (Its own copies of these: the program's are in its front end's overlay.)
 #define HL_WIFI_SLOTS_LINKAGE static inline
 #include "HlWifiSlots.hpp"
+#include "HlWpaKey.hpp"
 
 // What is learnt of dswifi's Internet side, kept:
 //
@@ -837,6 +838,7 @@ namespace hlrt::relay
             None,     ///< the console's own (Wifi_AutoConnect)
             Mode,     ///< the library asked into its Internet mode, to scan
             Scanning, ///< the networks in range being heard
+            Key,      ///< one is there: its key being worked out (wpaKey)
         };
         Look look = Look::None;
         std::uint32_t lookAt = 0;
@@ -872,7 +874,34 @@ namespace hlrt::relay
             return anySlot();
         }
 
-        /// The first of the slots heard in the scan joined: false if none.
+        // A WPA slot's key, a few rounds a step (HlWpaKey.hpp), and kept for
+        // the next join, with the slot it is for. (Left to the library, the
+        // ARM7 works it out at each join: the sound stuck for seconds.)
+        constexpr int kKeyRounds = 128;
+        WpaKey wpaKey;
+        char keySsid[sizeof(WifiSlot::ssid)] = {}, keyPass[sizeof(WifiSlot::key)] = {};
+
+        /// The slot's password in `key` made the network's key; false while
+        /// it is being worked out.
+        bool keyReady(const WifiSlot &slot, std::uint8_t *key, int &keyBytes)
+        {
+            if (slot.security != WifiSecurity::Wpa || keyBytes >= 64)
+                return true;
+            if (std::strcmp(keySsid, slot.ssid) != 0 || std::strcmp(keyPass, slot.key) != 0)
+            {
+                std::memcpy(keySsid, slot.ssid, sizeof(keySsid));
+                std::memcpy(keyPass, slot.key, sizeof(keyPass));
+                wpaKey.begin(slot.ssid, std::strlen(slot.ssid), slot.key, static_cast<std::size_t>(keyBytes));
+            }
+            if (!wpaKey.ready())
+                return false;
+            wpaKey.hex(reinterpret_cast<char *>(key));
+            keyBytes = 64;
+            return true;
+        }
+
+        /// The first of the slots heard in the scan joined (or its key begun:
+        /// Look::Key, then asked again): false if none.
         bool joinSlot()
         {
             const int count = Wifi_GetNumAP();
@@ -894,11 +923,16 @@ namespace hlrt::relay
                         break;
                     }
                     std::uint8_t key[64];
-                    const int keyBytes = wifiKeyBytes(slot, key);
+                    int keyBytes = wifiKeyBytes(slot, key);
                     if (keyBytes < 0)
                     {
                         badKey = n;
                         break;
+                    }
+                    if (!keyReady(slot, key, keyBytes))
+                    {
+                        look = Look::Key;
+                        return true;
                     }
                     if (slot.manualIp)
                         Wifi_SetIP(slot.ip, slot.gateway, slot.mask, slot.dns1, slot.dns2);
@@ -1000,9 +1034,9 @@ namespace hlrt::relay
                         failConnect(3, kNoNetwork);
                     return;
                 }
-                if (look == Look::Scanning)
+                if (look == Look::Scanning || look == Look::Key)
                 {
-                    if (now - lookAt < kScanFrames)
+                    if (look == Look::Key ? !wpaKey.step(kKeyRounds) : now - lookAt < kScanFrames)
                         return;
                     look = Look::None;
                     phaseAt = now;

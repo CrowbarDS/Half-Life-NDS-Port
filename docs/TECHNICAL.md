@@ -2113,7 +2113,10 @@ Milestone 11, "levels of detail".
       the network or typed; or one copied from the console's own saved
       connections, read from its firmware (`Wifi_ReadWfcSlots`). Going
       online, the library scans for two seconds and joins the first of them
-      in range; with none, the console's own (`Wifi_AutoConnect`). Going
+      in range; with none, the console's own (`Wifi_AutoConnect`). A WPA
+      network's key is made from its password on the ARM9, a few rounds a
+      step (`shared/HlWpaKey.hpp`), and kept: left to the library, the ARM7
+      made it at every join, ahead of the sound, and the music stuck. Going
       online is a step a frame (CONNECTING), never a frozen menu. SERVER
       SETTINGS changes `server.ini`'s host and port (`HlIni.hpp`'s `iniSet`:
       its other lines as they were); the library reads it again each time it

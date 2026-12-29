@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "HlWifiSlots.hpp"
+#include "HlWpaKey.hpp"
 #include "TestBspBuilder.hpp"
 
 using namespace hldata;
@@ -98,6 +99,34 @@ int main()
         iniSet("", 0, "port", "1", out, sizeof(out));
         check(std::strcmp(out, "port = 1\n") == 0, "... to nothing");
         check(iniSet(ini, std::strlen(ini), "host", "x", out, 8) == -1, "too little room says so");
+    }
+
+    // A WPA network's key, a few rounds at a time (HlWpaKey.hpp): the
+    // standard's own examples, and the longest password and name there are.
+    {
+        struct
+        {
+            const char *pass, *ssid, *key;
+            int rounds;
+        } const known[] = {
+            {"password", "IEEE", "f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e", 128},
+            {"ThisIsAPassword", "ThisIsASSID", "0dc0d6eb90555ed6419756b9a15ec3e3209b63df707dd508d14581f8982721af", 999},
+            {"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ",
+             "2d43d0dabfdd635377172efa1fc4b4b87dbfc4219193909ded9a7cfb89a3097b", 9000},
+        };
+        WpaKey made;
+        check(!made.ready(), "no key before one is asked for");
+        for (const auto &one : known)
+        {
+            made.begin(one.ssid, std::strlen(one.ssid), one.pass, std::strlen(one.pass));
+            int steps = 1;
+            while (!made.step(one.rounds))
+                ++steps;
+            char hex[65] = {};
+            made.hex(hex);
+            check(std::strcmp(hex, one.key) == 0 && made.ready(), "a WPA key");
+            check(steps == (WpaKey::kRounds + one.rounds - 1) / one.rounds, "... in as many steps as its rounds take");
+        }
     }
 
     if (g_failures == 0)
