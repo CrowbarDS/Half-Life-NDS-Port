@@ -2776,32 +2776,35 @@ namespace hlds
             const fs::path file = cardDir() / "music" / cardName;
             // The game's track N is the media file cdTrackFile names. Made
             // from it, it is not made again -- what it was made from is kept
-            // in the stage beside it (a card's tracks made before were each
-            // the file numbered N - 1, most of them the wrong music).
+            // in the stage beside it: its name, its kind and its size, for the
+            // PlayStation 2 disc has the same music by the same names. (Not
+            // where it is: a game folder moved is the same game.)
             const char *source = cdTrackFile(track);
             if (source == nullptr)
                 continue;
             const fs::path from = stageDir() / "music" / (std::string(cardName) + ".src");
+            const fs::path mp3 = findMusic(options_, source);
+            if (mp3.empty())
+                continue; // a game folder without its music has none
             std::error_code ec;
+            const std::string made = std::string(source) + ":" + lower(mp3.extension().string()) + ":" + std::to_string(fs::file_size(mp3, ec));
             if (fs::exists(file, ec) && fs::file_size(file, ec) > sizeof(hldata::StereoHeader))
             {
                 std::string was;
                 std::vector<std::uint8_t> said;
-                if (readFile(from, said, was) && std::string(said.begin(), said.end()) == source)
+                if (readFile(from, said, was) && std::string(said.begin(), said.end()) == made)
                     continue;
             }
-            const fs::path mp3 = findMusic(options_, source);
             std::vector<std::uint8_t> packed;
             WavData music;
             std::vector<std::int16_t> left, right;
             std::string why;
-            if (mp3.empty() || !readFile(mp3, packed, why) || !decodeMusic(mp3, packed, music, why, left, right))
-                continue; // a game folder without its music has none
+            if (!readFile(mp3, packed, why) || !decodeMusic(mp3, packed, music, why, left, right))
+                continue;
             if (!writeFileAtomic(file, encodeMusicStereo(left, right, music.rate), result.error))
                 return result;
             fs::create_directories(from.parent_path(), ec);
-            const std::string said(source);
-            if (!writeFileAtomic(from, std::vector<std::uint8_t>(said.begin(), said.end()), result.error))
+            if (!writeFileAtomic(from, std::vector<std::uint8_t>(made.begin(), made.end()), result.error))
                 return result;
         }
 
@@ -3563,6 +3566,55 @@ namespace hlds
                 ++result.sounds;
         }
 
+        {
+            // The music the title plays, round and round: the game's own
+            // start-up music, media/gamestartup.mp3 (They Hunger's; an
+            // expansion without one takes Half-Life's, as the game does,
+            // and Steam's Half-Life has none). Made once from the same
+            // file -- what it was made from kept in the stage beside it.
+            // With none, one left there goes: the PlayStation 2 version's
+            // was once made in the PC's folder.
+            char name[16];
+            hldata::musicFileName(hldata::kTitleTrack, name, sizeof(name));
+            const fs::path out = cardDir() / "music" / name;
+            const fs::path from = stageDir() / "music" / (std::string(name) + ".src");
+            const fs::path mp3 = hldata::titleHasMusic() ? findMusic(options_, "gamestartup.mp3") : fs::path();
+            std::error_code ec;
+            if (mp3.empty() && !options_.gameDir.empty())
+            {
+                fs::remove(out, ec);
+                fs::remove(from, ec);
+            }
+            if (!mp3.empty())
+            {
+                const std::string said = mp3.string() + ":" + std::to_string(fs::file_size(mp3, ec));
+                std::vector<std::uint8_t> was;
+                std::string why;
+                if (fs::exists(out, ec) && fs::file_size(out, ec) > sizeof(hldata::StereoHeader) &&
+                    readFile(from, was, why) && std::string(was.begin(), was.end()) == said)
+                {
+                    result.titleMusic = true;
+                }
+                else
+                {
+                    std::vector<std::uint8_t> packed;
+                    WavData music;
+                    std::vector<std::int16_t> left, right;
+                    if (readFile(mp3, packed, why) && decodeMusic(mp3, packed, music, why, left, right))
+                    {
+                        fs::create_directories(out.parent_path(), ec);
+                        fs::create_directories(from.parent_path(), ec);
+                        result.titleMusic =
+                            writeFileAtomic(out, encodeMusicStereo(left, right, music.rate), why) &&
+                            writeFileAtomic(from, std::vector<std::uint8_t>(said.begin(), said.end()), why);
+                    }
+                    if (!result.titleMusic)
+                        result.warnings.push_back("the title's music was not made" +
+                                                  (why.empty() ? std::string() : ": " + why));
+                }
+            }
+        }
+
         // The pictures: these go through the texture encoder.
         if (!options_.textures)
             return result;
@@ -4200,47 +4252,6 @@ namespace hlds
             }
             if (!result.intro)
                 result.warnings.push_back("the Valve intro was not made" + (why.empty() ? std::string() : ": " + why));
-        }
-        {
-            // The music the title plays, round and round: the game's own
-            // start-up music, media/gamestartup.mp3 (They Hunger's; an
-            // expansion without one takes Half-Life's, as the game does,
-            // and Steam's Half-Life has none). Made once from the same
-            // file -- what it was made from kept in the stage beside it.
-            char name[16];
-            hldata::musicFileName(hldata::kTitleTrack, name, sizeof(name));
-            const fs::path out = cardDir() / "music" / name;
-            const fs::path mp3 = findMusic(options_, "gamestartup.mp3");
-            std::error_code ec;
-            if (!mp3.empty())
-            {
-                const fs::path from = stageDir() / "music" / (std::string(name) + ".src");
-                const std::string said = mp3.string() + ":" + std::to_string(fs::file_size(mp3, ec));
-                std::vector<std::uint8_t> was;
-                std::string why;
-                if (fs::exists(out, ec) && fs::file_size(out, ec) > sizeof(hldata::StereoHeader) &&
-                    readFile(from, was, why) && std::string(was.begin(), was.end()) == said)
-                {
-                    result.titleMusic = true;
-                }
-                else
-                {
-                    std::vector<std::uint8_t> packed;
-                    WavData music;
-                    std::vector<std::int16_t> left, right;
-                    if (readFile(mp3, packed, why) && decodeMusic(mp3, packed, music, why, left, right))
-                    {
-                        fs::create_directories(out.parent_path(), ec);
-                        fs::create_directories(from.parent_path(), ec);
-                        result.titleMusic =
-                            writeFileAtomic(out, encodeMusicStereo(left, right, music.rate), why) &&
-                            writeFileAtomic(from, std::vector<std::uint8_t>(said.begin(), said.end()), why);
-                    }
-                    if (!result.titleMusic)
-                        result.warnings.push_back("the title's music was not made" +
-                                                  (why.empty() ? std::string() : ": " + why));
-                }
-            }
         }
         std::error_code ec;
         fs::remove_all(temp, ec);

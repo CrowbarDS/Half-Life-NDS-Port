@@ -179,6 +179,7 @@ int main()
     check(listed(manifestOf(root / "card")) == std::vector<std::string>{"gamma"}, "replace: the card has gamma alone");
     check(!there(root / "card", "maps/beta.npac") && !there(root / "card", "music/track07.hsd"),
           "beta and its music gone");
+    check(!there(root / "card", "music/track99.hsd"), "... and a title's music, which the PC's Half-Life has none of");
 
     // ------------------------------------------- maps of two stages, one card
     // Alpha cooked with one stage, beta with another (another computer's, or

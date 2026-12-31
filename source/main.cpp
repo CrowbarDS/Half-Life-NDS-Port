@@ -3270,14 +3270,15 @@ int main(int argc, char *argv[])
 #ifndef HLDS_CHILD
         // The title's music (the game's start-up music), round and round
         // while the title is up, and in a DSi's lobby of a game between
-        // consoles; none on a card that has not got it (asked for once).
+        // consoles; none on a card that has not got it (asked for once), nor
+        // for the PC's Half-Life.
         bool titleMusic = true;
         const auto titleMusicTick = [&]()
         {
             const bool playing = hlrt::sound.musicTrack() == hldata::kTitleTrack;
             // (Not where the players talk: a microphone hears it. Nor on a DS,
             // which has too little of it in hand while files are sent.)
-            if (!titleMusic || (hlrt::netGame.on() && (hlrt::netGame.voiceAllowed() || !hlrt::sound.musicOverFiles())))
+            if (!titleMusic || !hldata::titleHasMusic() || (hlrt::netGame.on() && (hlrt::netGame.voiceAllowed() || !hlrt::sound.musicOverFiles())))
             {
                 if (playing)
                     hlrt::sound.setMusic(-1, 0);

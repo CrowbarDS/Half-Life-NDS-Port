@@ -198,6 +198,11 @@ namespace hldata
     inline std::uint8_t activeEdition = kEditionPc;
 #endif
 
+    /// Whether the title may have music: the PC's Half-Life is silent there.
+    /// Its PlayStation 2 version's is not, and converters up to v0.8.0 left
+    /// that one's track in the PC's folder.
+    inline bool titleHasMusic() { return activeGame != kGameHalfLife || activeEdition != kEditionPc; }
+
 #if HLDS_WITH(DECAY)
     /// The two players are alien slaves (Decay's last mission, dy_alien):
     /// their own hands and nothing else, no suit, yellow blood. The map says

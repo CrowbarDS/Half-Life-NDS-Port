@@ -3161,8 +3161,10 @@ wide one is not taken from `valve` for it. A game whose menu picture names
 it already (They Hunger's: `GameInfo::menuHasTitle`) has no logo laid over
 it. The title plays the game's start-up music, `media/gamestartup.mp3`,
 round and round while it is up (cooked as track 99, which no map can ask
-for, and kept when the music no map starts is cleared off the card);
-Steam's Half-Life has none, so only They Hunger's title has music.
+for, and kept when the music no map starts is cleared off the card).
+Steam's Half-Life has none, and its title never plays any
+(`titleHasMusic`): the PlayStation 2 version's was once converted into the
+same folder, and cards from then still have it.
 
 **On the card** Half-Life's files are in `data/` as they always were;
 an expansion's are in a folder of its own under it, `data/bshift/` or

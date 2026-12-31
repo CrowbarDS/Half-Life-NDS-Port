@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "HlUi.hpp"
 #include "TestPs2.hpp"
 #include "hlds/BspFile.hpp"
 #include "hlds/Converter.hpp"
@@ -346,6 +347,73 @@ namespace
               "disc: a damaged one is refused, and which file it is said");
         check(!hlds::isPs2Disc(hlds::Ps2Folder(temp / "nowhere")), "disc: no folder is no disc");
     }
+
+    /// The title's music and the maps', of the PC's games and of the disc's,
+    /// which have the same names: none has another's.
+    void testWhoseMusic(const fs::path &temp)
+    {
+        const auto put = [](const fs::path &file, const Bytes &bytes)
+        {
+            fs::create_directories(file.parent_path());
+            std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        };
+        const std::string third = std::string(hlds::cdTrackFile(3), std::strlen(hlds::cdTrackFile(3)) - 3) + "vag";
+        BoxRoom room;
+        room.worldKeys = "\"sounds\" \"3\"\n";
+        const fs::path pc = temp / "pc";
+        put(pc / "valve" / "maps" / "alpha.bsp", buildBoxRoom(room));
+        put(pc / "valve" / "media" / third, vagOf(9));
+        put(pc / "Hunger" / "liblist.gam", {'g'});
+        put(pc / "Hunger" / "media" / "gamestartup.vag", vagOf(6));
+        fs::path disc;
+        std::string why;
+        check(hlds::unpackedPs2(hlds::Ps2Folder(temp / "disc"), temp / "cache", nullptr, nullptr, disc, why), "whose music: the disc's copy");
+
+        const fs::path card = temp / "card", stage = temp / "stage";
+        const auto cook = [&](const fs::path &game, const std::vector<std::string> &maps)
+        {
+            hlds::ConvertOptions options;
+            options.gameDir = game;
+            options.cardRoot = card;
+            options.stageRoot = stage;
+            options.textures = false;
+            options.jobs = 1;
+            fs::create_directories(card);
+            hlds::Converter converter(options);
+            std::string error;
+            converter.cookMaps(maps, nullptr, nullptr, nullptr, error);
+            return converter.common().titleMusic;
+        };
+        char title[16], track[16];
+        hldata::musicFileName(hldata::kTitleTrack, title, sizeof(title));
+        hldata::musicFileName(3, track, sizeof(track));
+        const fs::path music = hlds::Converter::dataDir(card) / "music", notes = hlds::Converter::dataDir(stage) / "music";
+        const fs::path ps2 = hlds::Converter::dataDir(card) / "ps2" / "music";
+        const auto note = [](const fs::path &file) { return fs::path(file.string() + ".src"); };
+
+        check(cook(disc, {"c0a0"}) && fs::exists(ps2 / title), "whose music: the disc's title has its own");
+        // The PC's folder as v0.7.x's converter left it: the disc's two tracks.
+        const Bytes discs = readBytes(ps2 / title);
+        put(music / title, discs);
+        put(note(notes / title), {'x'});
+        put(music / track, discs);
+        const std::string old = hlds::cdTrackFile(3);
+        put(note(notes / track), Bytes(old.begin(), old.end()));
+        check(!cook(pc / "valve", {"alpha"}) && !fs::exists(music / title) && !fs::exists(note(notes / title)),
+              "whose music: the PC's Half-Life has none, and the disc's goes from it");
+        check(fs::exists(music / track) && readBytes(music / track) != discs, "whose music: a map's is made again from the PC's");
+        check(readBytes(ps2 / title) == discs, "whose music: the disc's own is left alone");
+        const Bytes mine(64, 7);
+        put(music / track, mine);
+        cook(pc / "valve", {"alpha"});
+        check(readBytes(music / track) == mine, "whose music: made once");
+        put(pc / "valve" / "media" / third, vagOf(12));
+        cook(pc / "valve", {"alpha"});
+        check(readBytes(music / track) != mine, "whose music: and again from another file");
+        put(pc / "valve" / "media" / "gamestartup.vag", vagOf(5));
+        check(!cook(pc / "valve", {}) && !fs::exists(music / title), "whose music: the PC's Half-Life is silent even so");
+        check(cook(pc / "Hunger", {}) && fs::exists(hlds::Converter::dataDir(card) / "hunger" / "music" / title), "whose music: They Hunger's title has its own");
+    }
 } // namespace
 
 int main()
@@ -359,6 +427,7 @@ int main()
     testPictures();
     testMusic();
     testDisc(temp);
+    testWhoseMusic(temp);
     fs::remove_all(temp);
     if (g_failures == 0)
         std::printf("test_ps2: ok\n");
