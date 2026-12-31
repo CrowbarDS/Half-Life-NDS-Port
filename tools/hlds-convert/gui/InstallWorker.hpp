@@ -44,6 +44,11 @@ public:
         bool pakTier = false; ///< ConvertOptions::pakTier
         int threads = 0;  ///< threads the conversion keeps busy (ConvertOptions::jobs); 0: what suits the computer
         QString language; ///< a translation beside the game (french); empty: the game's own
+        /// Games whose maps on the card stay as they are (CardState.hpp's
+        /// mapsStand), by GameId, none of them in `games`: their programs
+        /// alone are put on it, made for `device`.
+        QList<int> kept;
+        hlds::install::Device device = hlds::install::kDefaultDevice;
     };
 
     explicit InstallWorker(Job job, QObject *parent = nullptr) : QThread(parent), job_(std::move(job)) {}
@@ -75,6 +80,8 @@ protected:
     void run() override;
 
 private:
+    /// The programs of the games whose maps stay (Job::kept).
+    bool putKept(QString &why);
     bool convert(QString &why);
     /// One game's maps into the card's cache.
     bool convertGame(const Job::Game &game, QString &why);

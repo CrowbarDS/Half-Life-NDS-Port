@@ -203,6 +203,67 @@ namespace
         check(!putPrograms(card, Device::Dsi, wrong, done, why) && !why.empty(), "another game's program is refused");
     }
 
+    /// Which maps a new version leaves as they are.
+    void testStanding(const fs::path &card)
+    {
+        const fs::path data = card / "_nds" / "hl_nds" / "data";
+        const std::string since = "v0.8.0", ours = "v0.8.1";
+        const auto list = [](const char *version, std::vector<const char *> maps, std::uint8_t edition = hldata::kEditionPc, int less = 0)
+        {
+            hldata::Manifest m;
+            m.converterVersion = version;
+            m.edition = edition;
+            for (const char *map : maps)
+            {
+                m.maps.emplace_back();
+                m.maps.back().name = map;
+            }
+            m.dsSpareKb.assign(m.maps.size(), 0);
+            std::vector<std::uint8_t> bytes = hldata::writeManifest(m);
+            hldata::ManifestHeader header;
+            std::memcpy(&header, bytes.data(), sizeof(header));
+            header.levelVersion = static_cast<std::uint16_t>(header.levelVersion - less);
+            std::memcpy(bytes.data(), &header, sizeof(header));
+            return std::string(bytes.begin(), bytes.end());
+        };
+        const auto stand = [&](CardMode mode, std::vector<std::string> chosen, int place = 0, bool ps2 = false)
+        { return mapsStand(card, place, ps2, mode, chosen, ours, since); };
+        check(!stand(CardMode::Replace, {"c0a0"}), "no card, no maps to keep");
+        put(data / "maps" / "c0a0.npac");
+        put(data / "maps" / "c1a0.npac");
+        check(!stand(CardMode::Replace, {"c0a0", "c1a0"}), "maps with no list: a copy cut short");
+        put(data / "manifest.bin", list("v0.8.0", {"c0a0", "c1a0"}));
+        check(stand(CardMode::Replace, {"c0a0", "c1a0"}) && stand(CardMode::Add, {"c1a0"}), "the last release's maps stay");
+        check(!stand(CardMode::Replace, {"c0a0"}), "... not when one is to go");
+        check(!stand(CardMode::Add, {"c0a0", "crossfire"}), "... nor when one is to come");
+        check(!stand(CardMode::Remove, {"c0a0"}) && !stand(CardMode::Add, {}), "... nor to take some off, or for nothing chosen");
+        check(!stand(CardMode::Add, {"c0a0"}, 0, true), "the PC's are not the PlayStation 2 version's");
+        for (const char *version : {"v0.7.1", "v0.7.1-340-gb3c8430b", "v0.8.0-rc.1", "v0.8.2", "", "unknown"})
+        {
+            put(data / "manifest.bin", list(version, {"c0a0", "c1a0"}));
+            check(!stand(CardMode::Add, {"c0a0"}), "an older version's, a newer one's, or nobody knows whose: converted");
+        }
+        put(data / "manifest.bin", list("v0.8.1", {"c0a0", "c1a0"}));
+        check(stand(CardMode::Add, {"c0a0"}), "this version's own stay");
+        put(data / "manifest.bin", list("v0.8.0", {"c0a0", "c1a0"}, hldata::kEditionPc, 1));
+        check(!stand(CardMode::Add, {"c0a0"}), "an older format's do not");
+        put(data / "manifest.bin", list("v0.8.0", {"c0a0", "c1a0", "c1a1"}));
+        check(!stand(CardMode::Add, {"c0a0"}), "a map listed and not there: a copy cut short");
+        put(data / "manifest.bin", list("v0.8.0", {"c0a0"}));
+        check(!stand(CardMode::Add, {"c0a0"}), "... or there and not listed");
+
+        const std::string now = "v0.8.1 r2 900 77 1234 5678 1 english pak";
+        check(stampStands(now, now, since) && stampStands("v0.8.0 r2 800 66 1234 5678 1 english pak", now, since), "a map converted by the last release stays");
+        for (const char *stamp : {"v0.7.1 r2 800 66 1234 5678 1 english pak", "v0.8.0 r1 800 66 1234 5678 1 english pak",
+                                  "v0.8.0 r2 800 66 1235 5678 1 english pak", "v0.8.0 r2 800 66 1234 5678 1 french pak",
+                                  "v0.8.0 r2 800 66 1234 5678 1 english", "v0.8.0-3-gabcdef0 r2 800 66 1234 5678 1 english pak",
+                                  "v0.8.0-dirty r2 800 66 1234 5678 1 english pak", "v0.8.2 r2 800 66 1234 5678 1 english pak",
+                                  "v0.8.1 r2 901 77 1234 5678 1 english pak", "v0.8.0 r2", "v0.8.0", ""})
+            check(!stampStands(stamp, now, since), "... not one made of something else, or by something else");
+        check(!stampStands("v0.8.0 r2 800 66 1 2", "v0.8.0-3-gabcdef0 r2 900 77 1 2", since), "a build between releases takes none but its own");
+        check(!stampStands("v0.8.0 r2", "v0.8.1 r2", since), "... nor what says nothing");
+    }
+
     void testSaves(const fs::path &root)
     {
         const fs::path card = root / "card", kept = root / "kept" / "2026-12-29 17.45.10";
@@ -264,6 +325,7 @@ int main()
     testReleaseFiles();
     testMapNames();
     testCard(root / "card");
+    testStanding(root / "standing");
     testSaves(root / "saves");
     fs::remove_all(root, ec);
     if (failures == 0)

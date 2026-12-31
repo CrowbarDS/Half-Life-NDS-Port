@@ -1,8 +1,10 @@
 #include "CardState.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <set>
 
 #include "HlManifest.hpp"
 #include "Release.hpp"
@@ -85,6 +87,60 @@ namespace hlds::install
             games.push_back(game);
         }
         return games;
+    }
+
+    bool mapsStand(const fs::path &card, int place, bool ps2, CardMode mode, const std::vector<std::string> &chosen,
+                   const std::string &ours, const std::string &since)
+    {
+        if (chosen.empty() || mode == CardMode::Remove)
+            return false;
+        const std::vector<std::uint8_t> bytes = bytesOf(dataOf(card) / (placeFolder(place) + "manifest.bin"));
+        hldata::Manifest manifest;
+        hldata::ManifestHeader header{};
+        if (hldata::readManifest(bytes.data(), bytes.size(), manifest) != hldata::ManifestError::Ok)
+            return false;
+        std::memcpy(&header, bytes.data(), sizeof(header));
+        if (header.levelVersion != hldata::kLevelVersion || (manifest.edition == hldata::kEditionPs2) != ps2)
+            return false;
+        if (!versionOf(manifest.converterVersion).ok || !versionOf(ours).ok || compareVersions(manifest.converterVersion, since) < 0 ||
+            compareVersions(manifest.converterVersion, ours) > 0)
+            return false;
+        // (Both the list and the files: a copy that was cut short has some of
+        // one and not of the other.)
+        std::set<std::string> listed;
+        for (const hldata::ManifestMap &map : manifest.maps)
+            listed.insert(map.name);
+        const std::vector<std::string> there = mapsOnCard(card, place), after = mapsAfter(mode, chosen, there);
+        return std::set<std::string>(there.begin(), there.end()) == listed && std::set<std::string>(after.begin(), after.end()) == listed;
+    }
+
+    bool stampStands(const std::string &stamp, const std::string &now, const std::string &since)
+    {
+        if (stamp == now)
+            return true;
+        // (The first `n` words, or what comes after them.)
+        const auto after = [](const std::string &text, int n)
+        {
+            std::size_t at = 0;
+            for (; n > 0 && at != std::string::npos; --n)
+                at = text.find(' ', at == 0 ? 0 : at + 1);
+            return at == std::string::npos ? std::string() : text.substr(at);
+        };
+        const auto word = [](const std::string &text, int n)
+        {
+            std::size_t at = 0;
+            for (; n > 0 && at != std::string::npos; --n)
+            {
+                at = text.find(' ', at);
+                at = at == std::string::npos ? at : at + 1;
+            }
+            return at == std::string::npos ? std::string() : text.substr(at, text.find(' ', at) - at);
+        };
+        const auto release = [](const std::string &version)
+        { return versionOf(version).ok && versionOf(version).ahead == 0 && version.find("dirty") == std::string::npos; };
+        const std::string was = word(stamp, 0), ours = word(now, 0);
+        return release(was) && release(ours) && compareVersions(was, since) >= 0 && compareVersions(was, ours) < 0 &&
+               word(stamp, 1) == word(now, 1) && !after(now, 4).empty() && after(stamp, 4) == after(now, 4);
     }
 
     bool putPrograms(const fs::path &card, Device device, const Programs &programs, std::vector<ProgramPut> &done,

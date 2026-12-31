@@ -37,6 +37,12 @@ namespace hlds
     /// written with a '.' whatever the system's locale (NumberText.hpp);
     /// before, a French or German system's installer cooked ".2" as 0.
     inline constexpr int kCookRecipe = 2;
+    /// The first release whose maps are the ones this converter would make:
+    /// a card's from then on are not converted again for a new version, its
+    /// programs alone are put on it (CardState.hpp's mapsStand). To be set to
+    /// the next release whenever a change makes maps, or what they share,
+    /// come out otherwise -- and with it, players convert again.
+    inline constexpr const char *kMapsSince = "v0.8.0";
     /// The map a new game of Half-Life starts in (another game's: HlGame.hpp).
     inline constexpr const char *kDefaultStartMap = "c0a0";
 

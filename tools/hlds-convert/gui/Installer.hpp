@@ -5,6 +5,8 @@
 
 #include <QWizard>
 
+#include <algorithm>
+#include <iterator>
 #include <vector>
 
 #include "Install.hpp"
@@ -72,6 +74,8 @@ public:
     /// was chosen last.
     void presetAddon(bool used) { presetAddon_ = used ? 1 : 0; }
     void presetHd(bool used) { presetHd_ = used ? 1 : 0; }
+    /// Games whose maps on the card stay (ReadyPage), of those chosen.
+    int keptCount() const { return static_cast<int>(std::count(std::begin(kept_), std::end(kept_), true)); }
     void setCacheFolder(const QString &folder) { cache_ = folder; }
     QString cacheFolder() const;
     void start();
@@ -161,6 +165,10 @@ private:
     bool pakTier_ = false; ///< also for a DS with an Expansion Pak (ReadyPage)
     /// The add-on beside a game (Decay's) is used (ChoosePage). True with none.
     bool addon_ = true;
+    /// The maps on the card stand as they are: this game's program alone is
+    /// put on it (ReadyPage; CardState.hpp's mapsStand).
+    bool kept_[hldata::kGameCount] = {};
+    bool convertAnyway_ = false; ///< ... and the player wants them converted again all the same
     bool hd_ = false; ///< the high definition packs' models, for the games that have one
     int presetAddon_ = -1; ///< (presetAddon, carryOn) -1: as chosen last
     int presetHd_ = -1;    ///< (presetHd, carryOn) the same

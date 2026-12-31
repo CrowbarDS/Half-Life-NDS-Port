@@ -26,9 +26,11 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QMessageBox>
 #include <QPixmap>
 #include <QPushButton>
 #include <QSettings>
@@ -320,8 +322,24 @@ namespace
                 const int at = wizard.currentId();
                 if (at == Installer::Console)
                     wizard.setDevice(hlds::install::Device::Emulator);
-                if (at == Installer::Card)
+                // (Before its page is shown, as a card chosen last time is:
+                // the page then knows what kind of place it is.)
+                if (at == Installer::Choose)
                     wizard.setCardFolder(card);
+                if (at == Installer::Card)
+                {
+                    // (A folder on the computer's own disk: it asks, and is
+                    // told yes. A card made in memory is not asked about.)
+                    QTimer::singleShot(300, &wizard, [&]
+                                       {
+                                           auto *ask = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                                           if (ask == nullptr)
+                                               return;
+                                           ask->grab().save(QStringLiteral("%1/7-ask-folder.png").arg(shots));
+                                           out << "asked: " << ask->text() << Qt::endl;
+                                           ask->defaultButton()->click();
+                                       });
+                }
                 wizard.next();
                 if (wizard.currentId() == at)
                     break;
@@ -355,6 +373,60 @@ namespace
             hub.installer()->button(QWizard::FinishButton)->click();
             QApplication::processEvents();
             check(hub.installer()->currentId() != Installer::Finished, "closed: a new installer");
+            // The same again: the maps stand, and the program alone is put.
+            if (built && hlds::install::versionOf(hlds::kConverterVersion).ok)
+            {
+                Installer &again = *hub.installer();
+                hub.show(Hub::Install);
+                again.limitMaps(maps.split(QLatin1Char(',')));
+                again.presetGames({QStringLiteral("valve")});
+                const QString rom = card + QLatin1Char('/') + QLatin1String(hlds::install::kRomNames[0]);
+                QFile::remove(rom);
+                const auto list = [&]
+                {
+                    QFile file(card + QStringLiteral("/_nds/hl_nds/data/manifest.bin"));
+                    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+                };
+                const QByteArray before = list();
+                while (again.currentId() < Installer::Ready && again.currentPage() != nullptr)
+                {
+                    const int at = again.currentId();
+                    if (at == Installer::Console)
+                        again.setDevice(hlds::install::Device::Emulator);
+                    if (at == Installer::Choose)
+                        again.setCardFolder(card);
+                    if (at == Installer::Card)
+                    {
+                        QTimer::singleShot(300, &again, []
+                                           {
+                                               if (auto *ask = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+                                                   ask->defaultButton()->click();
+                                           });
+                    }
+                    again.next();
+                    if (again.currentId() == at)
+                        break;
+                }
+                check(again.currentId() == Installer::Ready && again.cardFolder() == card && again.keptCount() == 1, "installed again: its maps stay");
+                shot("11-ready-again");
+                if (failed != 0)
+                    return 1;
+                QEventLoop second;
+                QObject::connect(&again, &Installer::installDone, &second, [&](bool done)
+                                 {
+                                     ok = done;
+                                     second.quit();
+                                 });
+                QElapsedTimer clock;
+                clock.start();
+                again.next();
+                second.exec();
+                out << again.logText() << Qt::endl << "in " << clock.elapsed() << " ms" << Qt::endl;
+                check(ok && QFile::exists(rom) && list() == before && !again.logText().contains(QStringLiteral("Converting")), "... and its program is put");
+                shot("12-finished-again");
+                again.button(QWizard::FinishButton)->click();
+                QApplication::processEvents();
+            }
         }
         check(hub.close(), "closes");
         return failed == 0 ? 0 : 1;

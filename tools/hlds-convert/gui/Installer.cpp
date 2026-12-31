@@ -37,6 +37,8 @@
 #include <QVBoxLayout>
 #include <QWizardPage>
 
+#include "CardState.hpp"
+#include "CardWatch.hpp"
 #include "Common.hpp"
 #include "Detect.hpp"
 #include "DiscImage.hpp"
@@ -372,6 +374,7 @@ public:
 
     void initializePage() override
     {
+        std::fill(std::begin(owner_->kept_), std::end(owner_->kept_), false);
         needed_ = owner_->neededSpace();
         // (A folder chosen before -- by hand, or by a run carried on -- stays
         // the one, a whole volume or not.)
@@ -392,10 +395,17 @@ public:
         // on was begun there.)
         if (haveChosen_ && chosen_.system && owner_->confirmedCard_ != owner_->card_)
         {
-            const auto answer = QMessageBox::warning(this, QStringLiteral("This is not a removable card"),
-                                                     QStringLiteral("This is the disk your computer runs from. Install here anyway?"),
-                                                     QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-            if (answer != QMessageBox::Yes)
+            QMessageBox ask(QMessageBox::Question, QStringLiteral("A folder on your computer"),
+                            QStringLiteral("This folder is on your computer, not on an SD card. Put the games here?"),
+                            QMessageBox::NoButton, this);
+            ask.setInformativeText(QStringLiteral("Nothing is formatted, and your own files are left alone: the games are only "
+                                                  "added to this folder. You can copy them to your SD card later.\n\n%1")
+                                       .arg(QDir::toNativeSeparators(owner_->card_)));
+            QPushButton *use = ask.addButton(QStringLiteral("Use this folder"), QMessageBox::AcceptRole);
+            ask.setEscapeButton(ask.addButton(QStringLiteral("Choose another"), QMessageBox::RejectRole));
+            ask.setDefaultButton(use);
+            ask.exec();
+            if (ask.clickedButton() != use)
             {
                 timer_->start();
                 return false;
@@ -474,12 +484,17 @@ private:
     }
     void describe()
     {
-        say(status_, chosen_.hasNds ? QStringLiteral("Found your console's card.") : QStringLiteral("Found a card."), kGood);
+        say(status_, chosen_.system   ? QStringLiteral("A folder on your computer: %1").arg(QDir::toNativeSeparators(owner_->card_))
+                     : chosen_.hasNds ? QStringLiteral("Found your console's card.")
+                                      : QStringLiteral("Found a card."), kGood);
         const Format format = formatOf(chosen_.format);
         if (chosen_.readOnly)
-            say(warning_, QStringLiteral("This card cannot be written to. Is its lock switch on?"), kBad);
+            say(warning_, chosen_.system ? QStringLiteral("This folder cannot be written to: choose another.")
+                                         : QStringLiteral("This card cannot be written to. Is its lock switch on?"), kBad);
         else if (chosen_.free < needed_ && !chosen_.hasNds)
             say(warning_, QStringLiteral("It has %1 free, and about %2 is needed.").arg(sizeText(chosen_.free), sizeText(needed_)), kOrange);
+        else if (chosen_.system)
+            say(warning_, QStringLiteral("The games are added to it; nothing is formatted. Copy them to your SD card afterwards."));
         else if (format == Format::Warn)
             say(warning_, QStringLiteral("This one is formatted as exFAT. Some consoles' loaders cannot read that: FAT32 is safer."), kOrange);
         else if (format == Format::Other)
@@ -975,6 +990,16 @@ public:
         auto *layout = new QVBoxLayout(this);
         summary_ = wrapped();
         layout->addWidget(summary_);
+        // Maps the card has already, as this version makes them.
+        kept_ = wrapped();
+        layout->addWidget(kept_);
+        again_ = new QCheckBox(QStringLiteral("Convert the maps again anyway"));
+        layout->addWidget(again_);
+        connect(again_, &QCheckBox::clicked, this, [this](bool on)
+                {
+                    owner_->convertAnyway_ = on;
+                    update();
+                });
         problem_ = wrapped();
         layout->addWidget(problem_);
         // A DS's: a lighter cut of its heaviest maps for one with an
@@ -1098,10 +1123,47 @@ private:
                            .arg(QString::fromStdString(hlds::describe(computer)), QString::fromStdString(hlds::describe(plan))));
     }
 
+    /// The games whose maps on the card stand as they are (kept_), and said.
+    void findKept()
+    {
+        using hlds::install::CardMode;
+        const hlds::install::Programs programs = CardWatch::programs();
+        bool any = false;
+        QStringList names;
+        for (int g = 0; g < hldata::kGameCount; ++g)
+        {
+            std::vector<std::string> chosen;
+            for (const QString &map : owner_->gameMaps_[g])
+                chosen.push_back(map.toLower().toStdString());
+            // (With no program of its own in this converter there is nothing
+            // to put on the card.)
+            const bool ps2 = hlds::isPs2Copy(owner_->gameFolders_[g].toStdWString());
+            const bool stands = !chosen.empty() && !programs[static_cast<std::size_t>(g)].empty() &&
+                                hlds::install::mapsStand(owner_->card_.toStdWString(), hlds::install::placeOf(g, ps2), ps2,
+                                                         owner_->cardMode_[g], chosen, hlds::kConverterVersion, hlds::kMapsSince);
+            any = any || stands;
+            owner_->kept_[g] = stands && !owner_->convertAnyway_;
+            if (stands)
+                names << gameTitle(g);
+        }
+        again_->setVisible(any);
+        again_->setChecked(owner_->convertAnyway_);
+        kept_->setVisible(any);
+        if (any)
+            say(kept_, owner_->convertAnyway_
+                           ? QStringLiteral("The maps of %1 on the card are still good: converting them again is only needed for "
+                                            "another language, other models or other options.").arg(listed(names))
+                           : QStringLiteral("The maps of %1 on the card are still good, so they are not converted again: only the "
+                                            "programs are copied. For another language, other models or other options, tick the box "
+                                            "below.").arg(listed(names)),
+                kGood);
+    }
+
     void update()
     {
         owner_->textures_ = textures_->isChecked();
         owner_->pakTier_ = pak_->isVisible() && pak_->isChecked();
+        findKept();
         const std::uint64_t needed = owner_->neededSpace();
         const Volume card = detect::volumeOf(owner_->card_);
         // What is on the card of ours is replaced, not added to.
@@ -1117,7 +1179,7 @@ private:
         // programs this converter has for the console.
         QStringList games, missing;
         QString modeProblem, replacing;
-        bool converting = false;
+        bool converting = false, removing = false;
         for (int g = 0; g < hldata::kGameCount; ++g)
         {
             if (owner_->gameMaps_[g].isEmpty())
@@ -1138,6 +1200,12 @@ private:
             for (const std::string &map : after)
                 stay += was.count(map) != 0 && std::find(chosen.begin(), chosen.end(), map) == chosen.end() ? 1 : 0;
             const int count = static_cast<int>(chosen.size());
+            if (owner_->kept_[g])
+            {
+                games << QStringLiteral("%1 (%2 on the card, its program is updated)")
+                             .arg(gameTitle(g), there.size() == 1 ? QStringLiteral("1 map") : QStringLiteral("%1 maps").arg(there.size()));
+                continue;
+            }
             // (In one place the PC's maps and the PlayStation 2 version's are
             // not kept side by side, and a game saved on one does not go on
             // on the other: Decay's.)
@@ -1164,6 +1232,7 @@ private:
             QString line;
             if (mode == CardMode::Remove)
             {
+                removing = true;
                 const int off = static_cast<int>(there.size() - after.size());
                 line = QStringLiteral("%1 (%2 maps taken off, %3 stay)").arg(gameTitle(g)).arg(off).arg(after.size());
                 if (after.empty())
@@ -1201,16 +1270,18 @@ private:
             "<tr><td><b>From</b></td><td>%1</td></tr>"
             "<tr><td><b>To</b></td><td>%2</td></tr>"
             "<tr><td><b>For</b></td><td>%6</td></tr>"
-            "<tr><td><b>On the card</b></td><td>about %3 (%4 free)</td></tr>"
+            "<tr><td><b>On the card</b></td><td>%3 (%4 free)</td></tr>"
             "<tr><td><b>Time</b></td><td>%8</td></tr>"
             "</table>%9<p>Your saved games and settings on the card are kept.</p>%5")
-            .arg(owner_->game_.toHtmlEscaped(), owner_->card_.toHtmlEscaped(), sizeText(needed), sizeText(card.free),
+            .arg(owner_->game_.toHtmlEscaped(), owner_->card_.toHtmlEscaped(),
+                 needed == 0 ? QStringLiteral("nothing more") : QStringLiteral("about %1").arg(sizeText(needed)), sizeText(card.free),
                  missing.isEmpty() ? QString()
                                    : QStringLiteral("<p>The console's program, %1, was not found beside this "
                                                     "application: you will have to copy it to the card yourself.</p>")
                                          .arg(listed(missing)),
                  QString::fromLatin1(hlds::install::deviceTitle(owner_->device_)), listed(games).toHtmlEscaped(),
-                 converting ? roughTime()
+                 converting                  ? roughTime()
+                 : owner_->keptCount() != 0 && !removing ? QStringLiteral("a few seconds")
                             : QStringLiteral("a few minutes, more if the card's maps were converted on another computer"),
                  replacing));
 
@@ -1235,14 +1306,15 @@ private:
             problem = QStringLiteral("The card is too small: about %1 is needed, and it has %2 free.").arg(sizeText(needed), sizeText(card.free + ours));
         else if (cacheFree < needed * 2)
             problem = QStringLiteral("This computer needs about %1 free while converting, and has %2.").arg(sizeText(needed * 2), sizeText(cacheFree));
-        else if (!encoderFound && textures_->isChecked())
+        else if (!encoderFound && textures_->isChecked() && (converting || removing))
             problem = QStringLiteral("The texture converter, ptexconv, was not found. Under Advanced, show where it is, or go without textures.");
         say(problem_, problem, kBad);
         emit completeChanged();
     }
 
     Installer *owner_;
-    QLabel *summary_ = nullptr, *problem_ = nullptr, *encoder_ = nullptr;
+    QLabel *summary_ = nullptr, *problem_ = nullptr, *encoder_ = nullptr, *kept_ = nullptr;
+    QCheckBox *again_ = nullptr;
     QWidget *advanced_ = nullptr;
     QCheckBox *textures_ = nullptr;
     QCheckBox *pak_ = nullptr;
@@ -1299,6 +1371,13 @@ public:
         QTimer::singleShot(0, owner_, &Installer::start);
     }
     bool isComplete() const override { return finished_; }
+
+    /// (A run that only puts programs on the card has one line to show.)
+    void setConverting(bool converting)
+    {
+        lines_[0]->setVisible(converting);
+        showLines(converting ? 0 : 1);
+    }
 
     void showLines(int at)
     {
@@ -1403,12 +1482,16 @@ public:
         }
         if (owner_->succeeded_)
         {
-            setTitle(QStringLiteral("%1 %2 on your card").arg(listed(titles), titles.size() > 1 ? QStringLiteral("are") : QStringLiteral("is")));
+            const bool folder = detect::volumeOf(owner_->card_).system;
+            setTitle(QStringLiteral("%1 %2 %3").arg(listed(titles), titles.size() > 1 ? QStringLiteral("are") : QStringLiteral("is"),
+                                                    folder ? QStringLiteral("ready") : QStringLiteral("on your card")));
             QString text;
             if (owner_->failed_ > 0)
                 text += QStringLiteral("<p style='color:%1'><b>%2 maps could not be converted</b>, and are left out. Show details on the last page says which.</p>")
                             .arg(QLatin1String(kOrange)).arg(owner_->failed_);
-            text += QStringLiteral("<p><b>What to do now:</b></p><ol><li>Eject the card, and put it in your console.</li>");
+            text += folder ? QStringLiteral("<p><b>What to do now:</b></p><ol><li>To play on a console, copy everything in %1 to the "
+                                            "root of its SD card.</li>").arg(QDir::toNativeSeparators(owner_->card_).toHtmlEscaped())
+                           : QStringLiteral("<p><b>What to do now:</b></p><ol><li>Eject the card, and put it in your console.</li>");
             if (!missing.isEmpty())
                 text += QStringLiteral("<li>Copy %1 to the root of the card; %2 not found here.</li>")
                             .arg(listed(missing), missing.size() > 1 ? QStringLiteral("they were") : QStringLiteral("it was"));
@@ -1432,7 +1515,7 @@ public:
             words_->setText(QStringLiteral("<p>%1</p><p>Run this again to carry on: nothing done so far is lost, and your card still works as it did.</p>")
                                 .arg(owner_->why_.toHtmlEscaped()));
         }
-        eject_->setVisible(owner_->succeeded_);
+        eject_->setVisible(owner_->succeeded_ && !detect::volumeOf(owner_->card_).system);
         free_->setVisible(owner_->succeeded_);
         clear_->setVisible(!owner_->succeeded_);
     }
@@ -1538,7 +1621,7 @@ std::uint64_t Installer::neededSpace() const
     std::uint64_t needed = 0;
     for (int g = 0; g < hldata::kGameCount; ++g)
     {
-        if (!gameMaps_[g].isEmpty() && cardMode_[g] != hlds::install::CardMode::Remove)
+        if (!gameMaps_[g].isEmpty() && !kept_[g] && cardMode_[g] != hlds::install::CardMode::Remove)
             needed += spaceFor(static_cast<int>(gameMaps_[g].size()));
     }
     return needed;
@@ -1555,6 +1638,11 @@ void Installer::start()
     {
         if (gameMaps_[g].isEmpty())
             continue;
+        if (kept_[g])
+        {
+            job.kept << g;
+            continue;
+        }
         std::vector<std::string> maps;
         for (const QString &map : gameMaps_[g])
             maps.push_back(map.toStdString());
@@ -1573,9 +1661,14 @@ void Installer::start()
     job.pakTier = pakTier_;
     job.threads = threads_;
     job.language = language_;
+    job.device = device_;
+    const bool converts = !job.games.isEmpty();
     // A note of what this run is, for the next to offer to carry on if it
     // does not finish (unfinished()).
-    writeMarker(QStringLiteral("convert"));
+    // (None of one that only copies programs: it is done in seconds.)
+    if (converts)
+        writeMarker(QStringLiteral("convert"));
+    page->setConverting(converts);
     worker_ = new InstallWorker(std::move(job), this);
     connect(worker_, &InstallWorker::step, this, [this, page](int step)
             {
@@ -1589,13 +1682,13 @@ void Installer::start()
                 emit progressed(permille, now);
             });
     connect(worker_, &InstallWorker::logLine, this, [page](const QString &line) { page->addLog(line); });
-    connect(worker_, &InstallWorker::finishedRun, this, [this, page](bool ok, const QString &why)
+    connect(worker_, &InstallWorker::finishedRun, this, [this, page, onlyPrograms = !converts](bool ok, const QString &why)
             {
                 succeeded_ = ok;
                 why_ = why;
                 failed_ = worker_->failedMaps();
                 worker_->wait();
-                if (ok)
+                if (ok && !onlyPrograms)
                     QFile::remove(markerFile());
                 page->setFinished();
                 button(QWizard::CancelButton)->setEnabled(true);
@@ -1672,7 +1765,7 @@ void Installer::writeMarker(const QString &stage) const
     {
         const hldata::GameInfo &info = hldata::gameInfo(static_cast<hldata::GameId>(g));
         note.setValue(QStringLiteral("folders/%1").arg(QLatin1String(info.steamDir)), gameFolders_[g]);
-        note.setValue(QStringLiteral("maps/%1").arg(QLatin1String(info.steamDir)), gameMaps_[g]);
+        note.setValue(QStringLiteral("maps/%1").arg(QLatin1String(info.steamDir)), kept_[g] ? QStringList() : gameMaps_[g]);
         note.setValue(QStringLiteral("modes/%1").arg(QLatin1String(info.steamDir)), static_cast<int>(cardMode_[g]));
     }
     note.sync();
@@ -1724,6 +1817,7 @@ void Installer::carryOn(const Unfinished &was)
 {
     game_ = was.valve;
     card_ = was.card;
+    convertAnyway_ = true;
     confirmedCard_ = was.card;
     setDevice(was.device);
     textures_ = was.textures;
@@ -1776,6 +1870,7 @@ void Installer::convertAgain(const QString &card)
     if (!checkGame(game_.toStdWString()).ok)
         game_.clear();
     card_ = card;
+    convertAnyway_ = true;
     confirmedCard_ = card;
     preset_.clear();
     presetParts_ = 0;

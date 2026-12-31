@@ -75,7 +75,8 @@ QString CardStatePage::stateOf(const CardGame &game, const char *&colour)
     if (game.program == ProgramIs::Missing)
         return QStringLiteral("Its program is not on the card.");
     if (game.program == ProgramIs::Other)
-        return QStringLiteral("Its program is not this version's.");
+        return game.newer ? QStringLiteral("Its program is not this version's.")
+                          : QStringLiteral("Its program can be updated in seconds. The maps stay as they are.");
     colour = kGood;
     return QStringLiteral("Up to date.");
 }

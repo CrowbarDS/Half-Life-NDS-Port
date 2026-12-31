@@ -4951,7 +4951,14 @@ Qt and is tested without it (`test_install`, `test_hub`).
 - *My card* reads each game's `manifest.bin` (`install/CardState.cpp`).
   Whether a game's program is this version's is told by its bytes, not by the
   manifest, which keeps the version that converted the maps. Updating it is
-  `put-rom`'s own code. Saved games are copied to the player's documents and
+  `put-rom`'s own code. Installing a game again does no more than that when
+  its maps on the card stand (`mapsStand`): all those chosen, by a release
+  from `kMapsSince` on (`Converter.hpp`), in this version's format. The card
+  does not say which language or models its maps were made with, so the Ready
+  page says what it leaves out and has a box to convert them all the same.
+  **A change that makes maps, or what they share, come out otherwise sets
+  `kMapsSince` to the next release**, or players keep the old ones. Saved games
+  are copied to the player's documents and
   back (`install/SaveBackup.cpp`), without `wifi.ini`: it has the network's
   key in it.
 - *Online* reads the relay's `status.json` every 30 s while the window is

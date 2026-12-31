@@ -28,6 +28,8 @@
 
 #include "BoxArt.hpp"
 #include "BundledRom.hpp"
+#include "CardState.hpp"
+#include "CardWatch.hpp"
 #include "Detect.hpp"
 #include "Install.hpp"
 #include "hlds/Converter.hpp"
@@ -43,7 +45,8 @@ namespace
     /// What says a map's conversion is still good: this program (its
     /// version, and the file itself), that file, the language it was made
     /// in, and whether it was cut for a DS with an Expansion Pak too. A new
-    /// version or recipe cooks every map again, whatever its file says.
+    /// recipe cooks every map again, whatever its file says; a new version,
+    /// those from before kMapsSince (CardState.hpp's stampStands).
     QString stampOf(const QString &bsp, bool textures, const QString &language, bool pakTier)
     {
         const QFileInfo program(QCoreApplication::applicationFilePath());
@@ -293,6 +296,18 @@ void InstallWorker::run()
         }
     }
     QString why;
+    // (First: a run that is stopped, or carried on, has them already.)
+    if (!putKept(why))
+    {
+        emit finishedRun(false, why);
+        return;
+    }
+    if (job_.games.isEmpty())
+    {
+        emit step(3);
+        emit finishedRun(true, {});
+        return;
+    }
     emit step(1);
     if (!convert(why))
     {
@@ -307,6 +322,35 @@ void InstallWorker::run()
     }
     emit step(3);
     emit finishedRun(true, {});
+}
+
+bool InstallWorker::putKept(QString &why)
+{
+    if (job_.kept.isEmpty())
+        return true;
+    emit progress(-1, QStringLiteral("Copying the programs"));
+    hlds::install::Programs programs{};
+    const hlds::install::Programs all = CardWatch::programs();
+    for (const int game : job_.kept)
+        programs[static_cast<std::size_t>(game)] = all[static_cast<std::size_t>(game)];
+    std::vector<hlds::install::ProgramPut> done;
+    std::string failed;
+    const bool ok = hlds::install::putPrograms(toPath(job_.card), job_.device, programs, done, failed);
+    for (const hlds::install::ProgramPut &one : done)
+    {
+        const QString file = QLatin1String(hlds::install::kRomNames[one.game]);
+        emit logLine(!one.forDevice                                      ? QStringLiteral("%1 is not for this console").arg(file)
+                     : one.put == hlds::install::RomPut::Written ? QStringLiteral("%1 copied; its maps on the card stay").arg(file)
+                                                                 : QStringLiteral("%1 is on the card already; its maps stay").arg(file));
+        if (!one.iconNote.empty())
+            emit logLine(QStringLiteral("%1 keeps its own icon: %2").arg(file, QString::fromStdString(one.iconNote)));
+    }
+    if (!ok)
+        why = QString::fromStdString(failed);
+#ifndef Q_OS_WIN
+    ::sync();
+#endif
+    return ok;
 }
 
 bool InstallWorker::convert(QString &why)
@@ -358,7 +402,9 @@ int InstallWorker::mapsDone(const QString &cache, const QString &folder, const Q
     {
         QFile stamp(stamps + QLatin1Char('/') + map);
         done += stamp.open(QIODevice::ReadOnly) &&
-                QString::fromUtf8(stamp.readAll()) == stampOf(bspOf(folder, map), textures, language, pakTier) + packs;
+                hlds::install::stampStands(stamp.readAll().toStdString(),
+                                           (stampOf(bspOf(folder, map), textures, language, pakTier) + packs).toStdString(),
+                                           hlds::kMapsSince);
     }
     return done;
 }
@@ -521,7 +567,8 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
     {
         QFile stamp(stamps + QLatin1Char('/') + map);
         const QString now = stampOf(bspOf(game, map), job_.textures, job_.language, job_.pakTier) + packs;
-        if (stamp.open(QIODevice::ReadOnly) && QString::fromUtf8(stamp.readAll()) == now)
+        if (stamp.open(QIODevice::ReadOnly) &&
+            hlds::install::stampStands(stamp.readAll().toStdString(), now.toStdString(), hlds::kMapsSince))
             continue;
         names.push_back(map.toStdString());
         todo << map;

@@ -61,6 +61,21 @@ namespace hlds::install
     /// with nothing of ours. `ours`: this converter's version.
     std::vector<CardGame> gamesOnCard(const std::filesystem::path &card, const Programs &programs, const std::string &ours);
 
+    /// Whether what is chosen of a game is on the card already, as this
+    /// converter (`ours`) would make it: all of `chosen` (in lower case) and
+    /// nothing `mode` would take off, in the list its converter finished, by a
+    /// release from `since` on (Converter.hpp's kMapsSince) that is not newer
+    /// than this one. What the card does not say -- the
+    /// language, which models -- is not known: the player is asked.
+    bool mapsStand(const std::filesystem::path &card, int place, bool ps2, CardMode mode, const std::vector<std::string> &chosen,
+                   const std::string &ours, const std::string &since);
+    /// The same of a map converted on this computer, by the stamps kept of it
+    /// (InstallWorker.cpp's stampOf: the version, the recipe, the program's
+    /// size and time, then what it was made of): `stamp` is `now`, or an
+    /// earlier release's from `since` on and otherwise the same. A build
+    /// between two releases takes none but its own.
+    bool stampStands(const std::string &stamp, const std::string &now, const std::string &since);
+
     /// One program, as putPrograms left it.
     struct ProgramPut
     {
