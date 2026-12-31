@@ -17,7 +17,7 @@
 namespace hlrt
 {
     /// Raised whenever OnlineFuncs changes.
-    inline constexpr std::uint32_t kOnlineApiVersion = 2;
+    inline constexpr std::uint32_t kOnlineApiVersion = 3;
 
     /// NetRelay.hpp's functions, as the library has them (each says what it
     /// does there). netrelay::Connect is passed as its number.
@@ -66,6 +66,7 @@ namespace hlrt
         bool (*seek)(const char *name);
         std::uint8_t (*seekStep)(int &online);
         bool (*seekNews)(char *name, bool &match);
+        std::uint8_t (*link)(int &pingMs, int &lost);
     };
 
     using GetOnlineApiFn = bool (*)(std::uint32_t version, OnlineFuncs *out);

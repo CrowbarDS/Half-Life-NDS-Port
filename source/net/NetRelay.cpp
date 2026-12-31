@@ -209,6 +209,13 @@ namespace hlrt::netrelay
         return f != nullptr && f->reconnecting();
     }
 
+    Link link(int &pingMs, int &lost)
+    {
+        pingMs = lost = 0;
+        const OnlineFuncs *f = api();
+        return f != nullptr ? static_cast<Link>(f->link(pingMs, lost)) : Link::Asking;
+    }
+
     bool refused()
     {
         const OnlineFuncs *f = api();

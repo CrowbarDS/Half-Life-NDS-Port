@@ -87,6 +87,17 @@ namespace hlrt::netrelay
     /// Taking its session up again after the relay went quiet (the network
     /// dropped a moment): what the host says meanwhile is not heard.
     bool reconnecting();
+    /// How the console and the relay stand: for the menus to say.
+    enum class Link : std::uint8_t
+    {
+        Good,     ///< ... and what was asked is answered: the list, the room
+        Asking,   ///< not answered yet
+        NoAnswer, ///< for some seconds
+        NoWifi,   ///< the network was lost: it is being joined again
+    };
+    /// ... with the last ping's time, and the percentage of the last half
+    /// minute's not answered.
+    Link link(int &pingMs, int &lost);
     bool refused();
     void send(const void *bytes, int size);
     int take(std::uint8_t *into, int &from);

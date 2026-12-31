@@ -26,10 +26,13 @@ namespace hldata
     /// taken out of the world first.
     inline constexpr NetQuietTimes kNetQuietGuest = {3 * 60, 5 * 60, 10 * 60, 10 * 60};
     /// Online, one let go does not come back to its place: it is only taken
-    /// out of the world first, while its console takes its session up again.
-    inline constexpr NetQuietTimes kNetQuietOnline = {3 * 60, 5 * 60, 30 * 60, 30 * 60};
+    /// out of the world first, while its console joins its network again and
+    /// takes its session up -- which it tries for a minute.
+    inline constexpr std::uint32_t kNetQuietRejoin = 65 * 60;
+    inline constexpr NetQuietTimes kNetQuietOnline = {3 * 60, 5 * 60, kNetQuietRejoin, kNetQuietRejoin};
     /// In the host's lobby.
     inline constexpr NetQuietTimes kNetQuietLobby = {3 * 60, kNetQuietNever, 10 * 60, 30 * 60};
+    inline constexpr NetQuietTimes kNetQuietLobbyOnline = {3 * 60, kNetQuietNever, kNetQuietRejoin, kNetQuietRejoin};
     /// Come back in a match, its map to load.
     inline constexpr NetQuietTimes kNetQuietLoading = {kNetQuietNever, kNetQuietNever, 90 * 60, 90 * 60};
     /// How long a player is "just come".

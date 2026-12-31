@@ -2156,6 +2156,18 @@ Milestone 11, "levels of detail".
       way, never from its 1 ms timer or its interrupt: with a game sending
       many packets one of them was always due again, and the ARM7's sound,
       buttons and touch stopped for good. Timer 2 is free.
+    - **A network that drops** is joined again (`rejoin`), whatever the
+      console was at: looking, hosting, in a room, in a match. The relay
+      keeps a console 3.5 minutes, so its room or its place is still there
+      when it takes its session up again, on a new socket. The Wi-Fi is
+      looked at each second, also while the relay is silent; and a relay
+      silent ten seconds has the network joined again whatever the wireless
+      library says of itself (its fork up to 94858f0 went on saying
+      "associated" for ever). The card is not read, and a password's key is
+      not worked out again. It is given up after a minute, and the others
+      keep a silent player's place a little longer than that
+      (`kNetQuietRejoin`). SEARCH FOR PLAYERS, during a game played alone,
+      does none of this: it goes online again in its own time.
     - An online lobby offers nothing by Download Play: no guests, no SEND
       GAME. Not yet: nothing checks who a console is.
   - **The host's map, sent** (`source/net/MapShare.cpp`), on the radio and
@@ -2169,7 +2181,8 @@ Milestone 11, "levels of detail".
     sent when the match begins, as the game is sent to the consoles given
     it by Download Play: the host stays on its STARTING page ("Sending
     <map> to 1 console: 45%", each player's "receiving") until nobody is
-    still getting it -- one silent ten seconds is not waited for -- and
+    still getting it -- one silent ten seconds (online, seventy: its
+    network may come back) is not waited for -- and
     loads its own after; the client shows what a console given the game
     shows. Most of an archive is not the map's own: the weapons', the
     players' and the monsters' models and sounds are in every map's (bounce

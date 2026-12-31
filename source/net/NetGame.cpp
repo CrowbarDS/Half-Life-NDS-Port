@@ -103,6 +103,9 @@ namespace hlrt
         /// A client that has said nothing of the host's map for this long
         /// (ten seconds) is not waited for: it has it, or it never will.
         constexpr std::uint32_t kMapQuietVblanks = 600;
+        /// ... online: one whose network dropped has a minute to come back
+        /// (netlink::reconnecting), and goes on from where it was.
+        constexpr std::uint32_t kMapQuietOnline = 70 * 60;
         /// (mapHave_: nothing heard yet of this map.)
         constexpr std::uint8_t kMapUnheard = 0xFF;
 #ifndef HLDS_CHILD
@@ -925,6 +928,9 @@ namespace hlrt
             if (taking_.from == FetchFrom::MapCard && now - mapSaidAt_ >= 30)
                 mapSay(kMapHaveGetting);
 #endif
+            // (Nothing can come while the network is being joined again.)
+            if (netlink::reconnecting())
+                takingAskedAt_ = now;
             // (Nothing for a while: asked again; then not.)
             if (now - takingAskedAt_ > 180)
             {
@@ -1801,7 +1807,7 @@ namespace hlrt
         const std::uint32_t now = Global::vblanks();
         for (int c = 1; c < kNetPlayers; ++c)
         {
-            if (!((here >> c) & 1) || now - mapHeardAt_[c] >= kMapQuietVblanks)
+            if (!((here >> c) & 1) || now - mapHeardAt_[c] >= (online() ? kMapQuietOnline : kMapQuietVblanks))
                 continue;
             const std::uint8_t has = mapHave_[c];
             if (!mapKnown_ || has == kMapHaveGetting || has == kMapHaveChecking || has == kMapUnheard)
@@ -2456,7 +2462,8 @@ namespace hlrt
                     letGo(c);
                 continue;
             }
-            if (away > 60)
+            // (... nor while this console's own network is being joined again.)
+            if (away > 60 || netlink::reconnecting())
                 quiet.excuse(now, away);
             if (!match && !lobby)
             {
@@ -2478,7 +2485,7 @@ namespace hlrt
                 client.waitless = client.waitless || client.heard >= 30;
                 continue;
             }
-            switch (quiet.step(now, !match                ? kNetQuietLobby
+            switch (quiet.step(now, !match                ? (online() ? kNetQuietLobbyOnline : kNetQuietLobby)
                                     : backStage_[c] == 1 ? kNetQuietLoading
                                     : online()           ? kNetQuietOnline
                                     : (guests_ >> c) & 1 ? kNetQuietGuest
@@ -3596,8 +3603,8 @@ namespace hlrt
         {
             lostFrames_ = 0;
             // (The radio can go on saying it is joined to a console switched
-            // off. Nothing heard: ten seconds in a match (online, where the
-            // network may come back, twenty); while the host
+            // off. Nothing heard: ten seconds in a match; online, where the
+            // host's network may come back, and while the host
             // may be loading, a minute. In seconds, not frames -- a slow frame
             // rate stretched them; and not while the relay session is taken
             // up again, which gives up on its own, nor across a long load of
@@ -3616,7 +3623,7 @@ namespace hlrt
                 lostLink("The link to the host was lost.");
                 return;
             }
-            if (now - silentSince_ >= (phase_ != Phase::Playing ? 60u : online() ? 20u : 10u) * 60u)
+            if (now - silentSince_ >= (online() ? 65u : phase_ != Phase::Playing ? 60u : 10u) * 60u)
             {
                 lostLink("The host has gone quiet.");
                 return;

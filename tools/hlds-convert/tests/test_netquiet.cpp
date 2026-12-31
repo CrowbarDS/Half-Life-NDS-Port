@@ -74,8 +74,11 @@ namespace
             check(c.silent == 30 && c.out == -1 && c.gone == 50 && c.others == 0,
                   "a match by local wireless: said after 3 s, let go after 5");
             c = course(kNetQuietOnline, from, kLong);
-            check(c.silent == 30 && c.out == 50 && c.gone == 300 && c.others == 0,
-                  "online: said after 3 s, out of the world after 5, let go after 30");
+            check(c.silent == 30 && c.out == 50 && c.gone == 650 && c.others == 0,
+                  "online: said after 3 s, out of the world after 5, let go after 65");
+            c = course(kNetQuietLobbyOnline, from, kLong);
+            check(c.silent == 30 && c.out == -1 && c.gone == 650 && c.others == 0,
+                  "in a lobby online: its place kept while its network comes back");
             c = course(kNetQuietGuest, from, kLong);
             check(c.silent == 30 && c.out == 50 && c.gone == 100 && c.others == 0,
                   "sent the game: out of the world after 5 s, let go after 10");

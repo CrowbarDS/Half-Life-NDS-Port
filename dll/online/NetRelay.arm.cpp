@@ -91,6 +91,7 @@ namespace hlrt::relay
     bool seek(const char *name);
     std::uint8_t seekStep(int &online);
     bool seekNews(char *name, bool &match);
+    std::uint8_t link(int &pingMs, int &lost);
 
     namespace
     {
@@ -137,8 +138,18 @@ namespace hlrt::relay
         /// not count the host's silence meanwhile (reconnecting()).
         constexpr std::uint32_t kResumeFrames = 60 * 60;
         /// The console's own Wi-Fi not associated, looked at each second, this
-        /// many times in a row: the connection is taken for gone.
-        constexpr int kWifiDownLooks = 5;
+        /// many times in a row: the connection is taken for gone, and joined
+        /// again (rejoin). Looking for players while playing alone, it is only
+        /// said to be lost: the Seeker goes online again in its own time.
+        constexpr int kWifiDownLooks = 2, kSeekDownLooks = 5;
+        /// The relay not answering for this long, whatever the Wi-Fi says of
+        /// itself: the network joined again. (The library up to 94858f0 said
+        /// "associated" for ever once it had been; and an access point that
+        /// was turned off and on has forgotten the console without a word.)
+        constexpr std::uint32_t kUnansweredFrames = 10 * 60;
+        /// Joining one of the console's own saved networks again: the list of
+        /// networks in range is the one from before until a scan has begun.
+        constexpr std::uint32_t kStaleFrames = 60;
         // Why it was let go, apart from the relay's own reasons (RelayBye).
         constexpr std::uint8_t kByeForgotten = 250; ///< the relay does not know it (Unknown)
         constexpr std::uint8_t kByeNoAnswer = 251;  ///< nothing heard from the relay
@@ -192,6 +203,16 @@ namespace hlrt::relay
             std::uint32_t lastPing;
             std::uint32_t lastWifiLook;
             std::uint8_t wifiDown;
+            /// The Wi-Fi being joined again (rejoin); and since when the relay
+            /// has not been reached, for whatever reason (0: it is reached).
+            bool rejoining;
+            std::uint32_t lostSince;
+            /// How long the last Ping took to be answered (blanks), and the
+            /// last 32 of them, newest first: a bit for each answered.
+            std::uint8_t ping;
+            bool pinged;
+            std::uint32_t pings;
+            std::uint8_t pingCount;
             std::uint8_t cookie[kRelayCookieBytes];
             std::uint8_t token[kRelayTokenBytes];
             /// The relay's version, if it answered that it speaks another; 0: not.
@@ -210,6 +231,7 @@ namespace hlrt::relay
             // looking
             RelayRoom rooms[kRelayListMost];
             int roomCount;
+            bool listed; ///< the relay has answered: roomCount is what there is
             std::uint32_t lastList;
             // a client
             std::uint32_t joinId;
@@ -378,6 +400,8 @@ namespace hlrt::relay
             s.lastEnter = Global::vblanks();
         }
 
+        std::uint32_t stampNow();
+
         /// Coming in afresh, with a new nonce: the relay knows nothing of
         /// this console until it is answered.
         void beginEnter()
@@ -417,6 +441,7 @@ namespace hlrt::relay
             s.in = false;
             s.entering = 0;
             s.resuming = false;
+            s.lostSince = 0;
             if (s.role == Role::Client)
                 s.byeNow = true;
         }
@@ -429,7 +454,16 @@ namespace hlrt::relay
                 return;
             s.resuming = true;
             s.oldSession = s.session;
+            if (s.lostSince == 0)
+                s.lostSince = stampNow();
             beginEnter();
+        }
+
+        /// Now, as a time that is never 0.
+        std::uint32_t stampNow()
+        {
+            const std::uint32_t now = Global::vblanks();
+            return now != 0 ? now : 1;
         }
 
         /// Coming in: said again until answered (each half a second). An Enter
@@ -539,6 +573,10 @@ namespace hlrt::relay
                     s.entering = 0;
                     s.in = true;
                     s.wifiDown = 0;
+                    s.lostSince = 0;
+                    s.pinged = false;
+                    s.pings = 0;
+                    s.pingCount = 0;
                     if (!resumed)
                         sayRole();
                     else if (session != s.oldSession)
@@ -552,6 +590,13 @@ namespace hlrt::relay
                 break;
             }
             case RelayKind::Pong:
+                if (s.pinged)
+                {
+                    const std::uint32_t took = since(Global::vblanks(), s.lastPing);
+                    s.ping = static_cast<std::uint8_t>(took < 255 ? took : 255);
+                    s.pings |= 1;
+                    s.pinged = false;
+                }
                 return true;
             case RelayKind::Opened:
                 if (s.role == Role::Host)
@@ -562,7 +607,10 @@ namespace hlrt::relay
                 {
                     const int count = relayRoomsRead(bytes, size, s.rooms, kRelayListMost);
                     if (count >= 0)
+                    {
                         s.roomCount = count;
+                        s.listed = true;
+                    }
                 }
                 break;
             case RelayKind::Around:
@@ -706,6 +754,9 @@ namespace hlrt::relay
             return pong;
         }
 
+        void rejoin(std::uint32_t now);
+        void stepRejoin(std::uint32_t now);
+
         void pump()
         {
             if (!started)
@@ -723,23 +774,37 @@ namespace hlrt::relay
                 s.enterSince = now;
                 s.lastEnter = now - 30;
                 s.lastWifiLook = now;
+                if (s.lostSince != 0)
+                    s.lostSince = stampNow();
             }
             s.lastPump = now;
+            if (s.rejoining)
+            {
+                stepRejoin(now);
+                return;
+            }
             drain();
             // (What drain() heard was stamped as it came: the time read again.)
             now = Global::vblanks();
             if (s.in)
             {
                 // The relay answers a Ping each second: nothing for long
-                // while listening, it is gone. And the console's own Wi-Fi.
+                // while listening, it is gone.
                 if (since(now, s.lastHeard) >= (s.role == Role::Seek ? kSeekQuietFrames : kRelayQuietFrames))
                     resume();
-                else if (since(now, s.lastWifiLook) >= 60)
+            }
+            // And the console's own Wi-Fi -- most of all while the relay is
+            // silent: that is what a lost network looks like from here.
+            if (since(now, s.lastWifiLook) >= 60 && (s.in || s.role != Role::Seek))
+            {
+                s.lastWifiLook = now;
+                s.wifiDown = Wifi_AssocStatus() == ASSOCSTATUS_ASSOCIATED ? 0 : s.wifiDown + 1;
+                if (s.role == Role::Seek && s.wifiDown >= kSeekDownLooks)
+                    letGoNow(kByeWifi);
+                else if (s.role != Role::Seek && s.wifiDown >= kWifiDownLooks)
                 {
-                    s.lastWifiLook = now;
-                    s.wifiDown = Wifi_AssocStatus() == ASSOCSTATUS_ASSOCIATED ? 0 : s.wifiDown + 1;
-                    if (s.wifiDown >= kWifiDownLooks)
-                        letGoNow(kByeWifi);
+                    rejoin(now);
+                    return;
                 }
             }
             // (Looking for games: let go, it looks again -- a relay started
@@ -748,6 +813,7 @@ namespace hlrt::relay
             {
                 s.byeWhy = 0;
                 s.roomCount = 0;
+                s.listed = false;
                 beginEnter();
             }
             // (... and for players, the same: but with the network gone, or
@@ -762,9 +828,17 @@ namespace hlrt::relay
             {
                 // Coming in not answered for long: given up (a host, a client;
                 // anyone taking its session up again).
+                // (Since it was lost: the network joined again meanwhile, it
+                // begins to come in once more.)
                 if (s.entering != 0 && (s.role != Role::Scan || s.resuming) &&
-                    since(now, s.enterSince) >= (s.resuming ? kResumeFrames : kEnterFrames))
+                    (s.lostSince != 0 ? since(now, s.lostSince) >= kResumeFrames : since(now, s.enterSince) >= kEnterFrames))
                     letGoNow(kByeNoAnswer);
+                else if (s.entering != 0 && s.role != Role::Seek && (s.resuming || s.role == Role::Scan) &&
+                         since(now, s.enterSince) >= kUnansweredFrames)
+                {
+                    rejoin(now);
+                    return;
+                }
                 stepEnter(now);
                 return;
             }
@@ -802,6 +876,10 @@ namespace hlrt::relay
             {
                 sendSmall(RelayKind::Ping);
                 s.lastPing = now;
+                s.pinged = true;
+                s.pings <<= 1;
+                if (s.pingCount < 32)
+                    ++s.pingCount;
             }
         }
 
@@ -972,6 +1050,115 @@ namespace hlrt::relay
             failConnect(3, text);
         }
 
+        /// A network joined: the game's own connections (`own`: there are
+        /// some) looked for first, in the library's Internet mode, where it
+        /// scans for networks; with none, the console's own saved ones.
+        void beginJoining(std::uint32_t now, bool own)
+        {
+            slotTried = wpaSkipped = badKey = -1;
+            if (own)
+            {
+                Wifi_InternetMode();
+                look = Look::Mode;
+            }
+            else
+            {
+                look = Look::None;
+                Wifi_AutoConnect();
+            }
+            lookAt = phaseAt = now;
+        }
+
+        /// A step of it a frame. Above 0: joined, with an address; below: not
+        /// to be joined.
+        int stepJoining(std::uint32_t now)
+        {
+            // (The IP stack's thread gets its address meanwhile.)
+            letRun();
+            if (look == Look::Mode)
+            {
+                if (Wifi_LibraryModeReady())
+                {
+                    Wifi_ScanMode();
+                    look = Look::Scanning;
+                    lookAt = now;
+                }
+                return since(now, lookAt) >= kAnswerFrames ? -1 : 0;
+            }
+            if (look == Look::Scanning || look == Look::Key)
+            {
+                if (look == Look::Key ? !wpaKey.step(kKeyRounds) : since(now, lookAt) < kScanFrames)
+                    return 0;
+                look = Look::None;
+                phaseAt = now;
+                if (!joinSlot())
+                    Wifi_AutoConnect();
+                return 0;
+            }
+            if (s.rejoining && slotTried < 0 && since(now, phaseAt) < kStaleFrames)
+                return 0;
+            const int status = Wifi_AssocStatus();
+            if (status == ASSOCSTATUS_ASSOCIATED)
+                return 1;
+            return status == ASSOCSTATUS_CANNOTCONNECT || since(now, phaseAt) >= kConnectFrames ? -1 : 0;
+        }
+
+        bool openSocket()
+        {
+            // (Never waited on: every read is MSG_DONTWAIT, and a datagram is
+            // sent at once.)
+            s.sock = socket(AF_INET, SOCK_DGRAM, 0);
+            return s.sock >= 0;
+        }
+
+        /// The network lost, or the relay silent for long: joined again from
+        /// the start, whatever this console was at -- the relay keeps its
+        /// session, and with it its room or its place, for 3.5 minutes. The
+        /// card is not read, and a password's key is not worked out again.
+        void rejoin(std::uint32_t now)
+        {
+            if (s.lostSince == 0)
+                s.lostSince = stampNow();
+            if (s.in && !s.resuming)
+            {
+                s.resuming = true;
+                s.oldSession = s.session;
+            }
+            s.in = false;
+            s.entering = 0;
+            s.wifiDown = 0;
+            s.rejoining = true;
+            Wifi_DisconnectAP();
+            beginJoining(now, anySlot());
+        }
+
+        void stepRejoin(std::uint32_t now)
+        {
+            const int joined = stepJoining(now);
+            if (joined > 0)
+            {
+                // (Its address may be another: a socket of its own.)
+                closeSocket();
+                if (openSocket())
+                {
+                    s.rejoining = false;
+                    s.lastHeard = s.lastWifiLook = now;
+                    if (s.resuming || s.role != Role::None)
+                        beginEnter();
+                    return;
+                }
+            }
+            if (since(now, s.lostSince) >= kResumeFrames)
+            {
+                // (Looking for games, it goes on: pump comes in afresh, and
+                // joins again if that is not answered.)
+                s.rejoining = false;
+                letGoNow(kByeWifi);
+            }
+            else if (joined != 0)
+                beginJoining(now, anySlot());
+        }
+
         void stepConnect()
         {
             const std::uint32_t now = Global::vblanks();
@@ -986,7 +1173,8 @@ namespace hlrt::relay
                 s.entering = 0;
                 s.relayVersion = 0;
                 s.byeWhy = 0;
-                s.resuming = false;
+                s.resuming = s.rejoining = false;
+                s.lostSince = 0;
                 // (The IP stack, which is this library's, handed to the
                 // wireless library first: it starts it with the radio.)
                 if (!wifiUp)
@@ -1000,58 +1188,19 @@ namespace hlrt::relay
                     return;
                 }
                 wifiUp = true;
-                slotTried = wpaSkipped = badKey = -1;
-                // The game's own connections looked for first (in the
-                // library's Internet mode, where it scans for networks);
-                // with none, the console's own saved ones.
-                if (again ? anySlot() : readSlots())
-                {
-                    Wifi_InternetMode();
-                    look = Look::Mode;
-                }
-                else
-                {
-                    look = Look::None;
-                    Wifi_AutoConnect();
-                }
-                lookAt = now;
+                beginJoining(now, again ? anySlot() : readSlots());
                 phase = Connect::Joining;
-                phaseAt = now;
                 return;
             case Connect::Joining:
             {
-                // (The IP stack's thread gets its address meanwhile.)
-                letRun();
-                if (look == Look::Mode)
-                {
-                    if (Wifi_LibraryModeReady())
-                    {
-                        Wifi_ScanMode();
-                        look = Look::Scanning;
-                        lookAt = now;
-                    }
-                    else if (now - lookAt >= kAnswerFrames)
-                        failConnect(3, kNoNetwork);
-                    return;
-                }
-                if (look == Look::Scanning || look == Look::Key)
-                {
-                    if (look == Look::Key ? !wpaKey.step(kKeyRounds) : now - lookAt < kScanFrames)
-                        return;
-                    look = Look::None;
-                    phaseAt = now;
-                    if (!joinSlot())
-                        Wifi_AutoConnect();
-                    return;
-                }
-                const int status = Wifi_AssocStatus();
-                if (status == ASSOCSTATUS_ASSOCIATED)
+                const int joined = stepJoining(now);
+                if (joined > 0)
                 {
                     phase = Connect::Finding;
                     phaseAt = now;
                     asked = false;
                 }
-                else if (status == ASSOCSTATUS_CANNOTCONNECT || now - phaseAt >= kConnectFrames)
+                else if (joined < 0)
                     failJoining();
                 return;
             }
@@ -1080,10 +1229,7 @@ namespace hlrt::relay
                 s.server.sin_family = AF_INET;
                 s.server.sin_addr.s_addr = address;
                 s.server.sin_port = htons(static_cast<std::uint16_t>(s.port));
-                // (Never waited on: every read is MSG_DONTWAIT, and a datagram
-                // is sent at once.)
-                s.sock = socket(AF_INET, SOCK_DGRAM, 0);
-                if (s.sock < 0)
+                if (!openSocket())
                 {
                     failConnect(5, kNoSocket);
                     return;
@@ -1251,6 +1397,8 @@ namespace hlrt::relay
         s.entering = 0;
         s.byeWhy = 0;
         s.resuming = false;
+        // (The network still being joined again goes on.)
+        s.lostSince = s.rejoining ? stampNow() : 0;
         s.role = Role::None;
         s.roomId = 0;
         s.clientMask = 0;
@@ -1265,6 +1413,7 @@ namespace hlrt::relay
         if (!started)
             return;
         shutdown();
+        s.rejoining = false;
         closeSocket();
         wifiOff();
         started = false;
@@ -1380,6 +1529,7 @@ namespace hlrt::relay
         shutdown();
         s.role = Role::Scan;
         s.roomCount = 0;
+        s.listed = false;
         s.lastList = Global::vblanks();
         beginEnter(); // (the list asked once it is in: sayRole)
         return true;
@@ -1589,7 +1739,32 @@ namespace hlrt::relay
 
     bool reconnecting()
     {
-        return started && s.resuming && s.entering != 0;
+        return started && (s.rejoining || (s.resuming && s.entering != 0));
+    }
+
+    std::uint8_t link(int &pingMs, int &lost)
+    {
+        using netrelay::Link;
+        // (Of the last pings: not the one still on its way.)
+        pingMs = s.ping * 1000 / 60;
+        lost = 0;
+        if (!started)
+            return static_cast<std::uint8_t>(Link::Asking);
+        const int whole = s.pingCount - (s.pinged ? 1 : 0);
+        std::uint32_t bits = s.pinged ? s.pings >> 1 : s.pings;
+        int came = 0;
+        for (int i = 0; i < whole; ++i, bits >>= 1)
+            came += bits & 1;
+        lost = whole > 0 ? (whole - came) * 100 / whole : 0;
+        if (s.rejoining)
+            return static_cast<std::uint8_t>(Link::NoWifi);
+        if (!s.in)
+        {
+            const std::uint32_t at = s.lostSince != 0 ? s.lostSince : s.enterSince;
+            return static_cast<std::uint8_t>(since(Global::vblanks(), at) >= kRelayQuietFrames ? Link::NoAnswer : Link::Asking);
+        }
+        return static_cast<std::uint8_t>((s.role == Role::Scan && !s.listed) || (s.role == Role::Host && s.roomId == 0) ? Link::Asking
+                                                                                                                    : Link::Good);
     }
 
     bool refused()
@@ -1688,5 +1863,6 @@ extern "C" __attribute__((visibility("default"))) bool GetOnlineAPI(std::uint32_
     out->seek = seek;
     out->seekStep = seekStep;
     out->seekNews = seekNews;
+    out->link = link;
     return true;
 }

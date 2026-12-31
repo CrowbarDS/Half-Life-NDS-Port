@@ -27,6 +27,7 @@ using hlrelay::Address;
 using hlrelay::Out;
 using hlrelay::Relay;
 using hlrt::netrelay::Connect;
+using hlrt::netrelay::Link;
 using hlrt::netrelay::Seek;
 
 Global global;
@@ -66,11 +67,32 @@ namespace
     int g_files = 0;    ///< the card's files asked for
     bool g_joined = false;
     int g_seeksSent = 0;
+    int g_heard = 0;    ///< the frames of the game's that came
+    // The console's link to the access point, as dswifi has it: gone with the
+    // access point, and not back with it -- only joined again. (g_says: the
+    // driver says so; up to v0.8.0's it went on saying it was associated.)
+    bool g_link = false;
+    bool g_says = true;
+    bool g_lost = false; ///< a link it had, since it last joined
+    std::uint32_t g_joinAt = 0;
+    int g_joins = 0;
+    constexpr std::uint32_t kJoinBlanks = 3 * 60; ///< to join, and get an address
+    bool linked()
+    {
+        if (g_link && !g_ap)
+        {
+            g_link = false;
+            g_lost = true;
+        }
+        if (g_joined && !g_link && !g_lost && g_ap && g_blanks - g_joinAt >= kJoinBlanks)
+            g_link = true;
+        return g_link;
+    }
 
     void deliver(const std::vector<Out> &out)
     {
         for (const Out &one : out)
-            if (one.to == kConsole && g_ap && rnd() % 100 >= g_loss)
+            if (one.to == kConsole && linked() && rnd() % 100 >= g_loss)
                 g_toConsole.push_back(one.bytes);
     }
 
@@ -82,6 +104,7 @@ namespace
         for (int i = 0; i < n; ++i)
         {
             ++g_blanks;
+            linked();
             if (g_relay != nullptr && g_blanks % 6 == 0)
             {
                 std::vector<Out> out;
@@ -120,6 +143,16 @@ namespace
         for (const Out &one : out)
             relayWelcomeRead(one.bytes.data(), static_cast<int>(one.bytes.size()), me.session, token);
         return me;
+    }
+    void openRoom(Relay &relay, const Other &host)
+    {
+        std::vector<Out> out;
+        std::uint8_t bytes[kRelayHeadBytes + kRelayOpenBytes];
+        RelayOpen open;
+        std::snprintf(open.name, sizeof(open.name), "BARNEY");
+        open.most = 4;
+        open.room[0] = 1;
+        relay.receive(host.at, bytes, relayOpenWrite(bytes, host.session, open), nowMs(), out);
     }
     void seekAs(Relay &relay, const Other &me, const char *name)
     {
@@ -296,6 +329,165 @@ namespace
         g_relay = &relay;
     }
 
+    /// A frame of a host's, a client's or a console that looks: what NetGame
+    /// asks of the library each frame.
+    void play(int n, Relay *relay = nullptr, const Other *host = nullptr)
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            frames(1, false);
+            std::uint8_t bytes[kNetCmdBytes];
+            int from = 0;
+            while (f.take(bytes, from) > 0)
+                ++g_heard;
+            f.found();
+            // (The host of the room it is in, which goes on well: it answers
+            // who knocks, and pings.)
+            if (relay == nullptr || g_blanks % 60 != 0)
+                continue;
+            std::vector<Out> out;
+            relay->receive(host->at, bytes, relaySmallWrite(bytes, RelayKind::Ping, host->session), nowMs(), out);
+            deliver(out);
+            for (int ticket = 1; ticket < 256 && !f.joined(); ++ticket)
+            {
+                out.clear();
+                relay->receive(host->at, bytes, relayAnswerWrite(bytes, host->session, ticket, true), nowMs(), out);
+                deliver(out);
+            }
+        }
+    }
+
+    /// The Wi-Fi goes for `gone` seconds, whatever the console is doing, with
+    /// a driver that says so and with one that does not: it joins again, and
+    /// goes on where it was.
+    void testWifiDrop(int gone, bool says)
+    {
+        char what[96];
+        const auto said = [&](const char *text)
+        {
+            std::snprintf(what, sizeof(what), "%s (gone %d s, the driver %s)", text, gone, says ? "says so" : "says nothing");
+            return what;
+        };
+        const auto drop = [&]
+        {
+            g_ap = false;
+            play(gone * 60);
+            g_ap = true;
+            play(35 * 60);
+        };
+        g_loss = 0;
+        g_says = says;
+        g_ap = true;
+
+        // Looking for games.
+        {
+            Relay relay;
+            g_relay = &relay;
+            check(goOnline(900) == Connect::Ready && f.scan(), said("looking"));
+            play(120);
+            drop();
+            // (A room opened meanwhile by another: found.)
+            openRoom(relay, comeIn(relay, 1));
+            play(180);
+            check(f.found() == 1, said("... the list comes again by itself"));
+            f.powerDown();
+        }
+        // Hosting: the same room, with who was in it.
+        {
+            Relay relay;
+            g_relay = &relay;
+            check(goOnline(900) == Connect::Ready && f.host("GORDON", 4), said("hosting"));
+            play(120);
+            check(relay.rooms() == 1, said("... its room is there"));
+            g_ap = false;
+            play(gone * 60);
+            check(f.reconnecting() && f.letGo() == nullptr, said("... it says it is joining again"));
+            g_ap = true;
+            play(35 * 60);
+            check(relay.rooms() == 1 && !f.reconnecting() && f.letGo() == nullptr, said("... and its room again, the same"));
+            const Other guest = comeIn(relay, 2);
+            check(relay.peers() == 2 && guest.session != 0, said("... on the same relay"));
+            f.powerDown();
+            check(relay.rooms() == 0, said("... closed as it leaves"));
+        }
+        // In another's room, a match on: the same place, and what the host
+        // says is heard again.
+        {
+            Relay relay;
+            g_relay = &relay;
+            const Other host = comeIn(relay, 1);
+            openRoom(relay, host);
+            check(goOnline(900) == Connect::Ready && f.scan(), said("a guest"));
+            play(180, &relay, &host);
+            f.setName("GORDON");
+            check(f.found() == 1 && f.join(0), said("... asks to come in"));
+            play(90, &relay, &host);
+            check(f.joined(), said("... is let in"));
+            g_ap = false;
+            play(gone * 60, &relay, &host);
+            check(f.reconnecting() && f.letGo() == nullptr, said("... it says it is joining again"));
+            g_ap = true;
+            play(35 * 60, &relay, &host);
+            check(f.joined() && !f.reconnecting() && f.letGo() == nullptr, said("... and is in its place again"));
+            const int before = g_heard;
+            const std::uint8_t frame[4] = {1, 2, 3, 4};
+            std::uint8_t bytes[64];
+            std::vector<Out> out;
+            relay.receive(host.at, bytes, relayDataWrite(bytes, host.session, 0, frame, sizeof(frame)), nowMs(), out);
+            deliver(out);
+            play(2, &relay, &host);
+            check(g_heard == before + 1, said("... where it hears the host"));
+            f.powerDown();
+        }
+        check(g_sockets == 0, said("no socket left open"));
+        g_says = true;
+    }
+
+    /// The relay itself not to be reached for `gone` seconds, the Wi-Fi well
+    /// all the while: what is said of it, and a host's room kept.
+    void testRelaySilent(int gone)
+    {
+        char what[96];
+        const auto said = [&](const char *text)
+        {
+            std::snprintf(what, sizeof(what), "%s (the relay silent %d s)", text, gone);
+            return what;
+        };
+        const auto link = [] {
+            int ms = 0, lost = 0;
+            return static_cast<Link>(f.link(ms, lost));
+        };
+        g_loss = 0;
+        g_ap = true;
+        Relay relay;
+        g_relay = &relay;
+        check(goOnline(900) == Connect::Ready && f.host("GORDON", 4), said("hosting"));
+        play(120);
+        check(link() == Link::Good, said("... all is well"));
+        g_relay = nullptr;
+        play(8 * 60);
+        check(link() == Link::NoAnswer, said("... after 8 s it says there is no answer"));
+        play((gone - 8) * 60);
+        g_relay = &relay;
+        play(30 * 60);
+        check(link() == Link::Good && relay.rooms() == 1 && f.letGo() == nullptr, said("... and the same room again"));
+        f.powerDown();
+
+        // With nobody there at all: said, and it does not end the search.
+        check(goOnline(900) == Connect::Ready && f.scan(), said("looking"));
+        play(120);
+        check(link() == Link::Good && f.found() == 0, said("... no games, and that is known"));
+        g_relay = nullptr;
+        play(8 * 60);
+        check(link() == Link::NoAnswer, said("... no answer, and that is said too"));
+        play(120 * 60);
+        g_relay = &relay;
+        play(30 * 60);
+        check(link() == Link::Good, said("... two minutes later it finds the relay again"));
+        f.powerDown();
+        check(g_sockets == 0, said("no socket left open"));
+    }
+
     void testNoFile()
     {
         g_relay = nullptr;
@@ -318,9 +510,20 @@ int Wifi_GetInitFailStage() { return 0; }
 void Wifi_InternetMode() {}
 void Wifi_ScanMode() {}
 bool Wifi_LibraryModeReady() { return true; }
-void Wifi_AutoConnect() { g_joined = true; }
-void Wifi_DisconnectAP() { g_joined = false; }
-int Wifi_AssocStatus() { return g_joined && g_ap ? ASSOCSTATUS_ASSOCIATED : 0; }
+void Wifi_AutoConnect()
+{
+    g_joined = true;
+    g_link = g_lost = false;
+    g_joinAt = g_blanks;
+    ++g_joins;
+}
+void Wifi_DisconnectAP() { g_joined = g_link = g_lost = false; }
+int Wifi_AssocStatus()
+{
+    if (linked() || (g_lost && !g_says))
+        return ASSOCSTATUS_ASSOCIATED;
+    return g_joined && !g_lost ? 0 : ASSOCSTATUS_CANNOTCONNECT;
+}
 int Wifi_GetNumAP() { return 0; }
 void Wifi_GetAPData(int, Wifi_AccessPoint *ap) { *ap = {}; }
 void Wifi_SetIP(u32, u32, u32, u32, u32) {}
@@ -357,7 +560,7 @@ int sendto(int, const void *bytes, std::size_t size, int, const sockaddr *, sock
     const auto *from = static_cast<const std::uint8_t *>(bytes);
     const bool seek = from[3] == static_cast<std::uint8_t>(RelayKind::Seek);
     g_seeksSent += seek;
-    if (g_relay == nullptr || !g_ap || rnd() % 100 < g_loss || (seek && g_oldRelay))
+    if (g_relay == nullptr || !linked() || rnd() % 100 < g_loss || (seek && g_oldRelay))
         return static_cast<int>(size);
     // (A copy of its own size: a read past it is seen.)
     const std::vector<std::uint8_t> copy(from, from + size);
@@ -395,6 +598,11 @@ int main()
     testSearch();
     testOldRelay();
     testMenuTakesOver();
+    testWifiDrop(6, true);
+    testWifiDrop(20, true);
+    testWifiDrop(20, false);
+    testRelaySilent(9);
+    testRelaySilent(25);
     testNoFile();
     std::filesystem::remove_all(g_card);
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILED");
