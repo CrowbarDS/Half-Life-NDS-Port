@@ -2,18 +2,22 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
-#include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QProcess>
 #include <QSettings>
-#include <QStandardPaths>
-#include <QSysInfo>
 #include <QTimer>
 
+#ifdef Q_OS_LINUX
+#include <QProcess>
+#include <QSysInfo>
+
 #include <filesystem>
+#elif defined(Q_OS_WIN)
+#include <QDir>
+#include <QStandardPaths>
+#endif
 
 #include "Common.hpp"
 #include "Fetch.hpp"
@@ -25,31 +29,14 @@ using namespace common;
 namespace
 {
     constexpr qint64 kDay = 24 * 60 * 60;
-    constexpr qint64 kMostFile = 512 * 1024 * 1024;
     constexpr const char *kReleases = "https://github.com/CrowbarDS/Half-Life-NDS-Port/releases";
     const QString kWanted = QStringLiteral("updates/look"), kAsked = QStringLiteral("updates/asked"), kNewest = QStringLiteral("updates/newest");
-
-    /// This program's processor, as the releases' files name it.
-    QString processor(bool windows)
-    {
-        const QString arch = QSysInfo::buildCpuArchitecture();
-        if (arch == QLatin1String("x86_64"))
-            return windows ? QStringLiteral("x64") : arch;
-        return arch == QLatin1String("i386") ? QStringLiteral("x86") : arch;
-    }
 }
 
 Updater::Updater(QObject *parent) : QObject(parent), latest_(QStringLiteral("https://api.github.com/repos/CrowbarDS/Half-Life-NDS-Port/releases/latest"))
 {
-    start = [](const QString &program, const QStringList &arguments) { return QProcess::startDetached(program, arguments); };
-#ifdef Q_OS_WIN
-    package_ = QStringLiteral("windows-%1-setup.exe").arg(processor(true));
-    folder_ = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/update");
-    // (Inno Setup's uninstaller, beside what it put there.)
-    kind_ = QFileInfo::exists(QCoreApplication::applicationDirPath() + QStringLiteral("/unins000.exe")) ? Kind::Setup : Kind::Portable;
-    // The setup this version came by, if it did.
-    QDir(folder_).removeRecursively();
-#elif defined(Q_OS_LINUX)
+#ifdef Q_OS_LINUX
+    start = [](const QString &program) { return QProcess::startDetached(program, {}); };
     // (Both are also in the environment of whatever an AppImage of another
     // program starts: only if this program is the one inside.)
     const QString image = QString::fromLocal8Bit(qgetenv("APPIMAGE")), inside = QString::fromLocal8Bit(qgetenv("APPDIR"));
@@ -57,9 +44,12 @@ Updater::Updater(QObject *parent) : QObject(parent), latest_(QStringLiteral("htt
         QCoreApplication::applicationFilePath().startsWith(QFileInfo(inside).canonicalFilePath() + QLatin1Char('/')) && QFileInfo(image).isFile())
     {
         kind_ = Kind::AppImage;
-        package_ = QStringLiteral("linux-%1.AppImage").arg(processor(false));
+        package_ = QStringLiteral("linux-%1.AppImage").arg(QSysInfo::buildCpuArchitecture());
         appImage_ = QFileInfo(image).canonicalFilePath();
     }
+#elif defined(Q_OS_WIN)
+    // (What v0.8.0 fetched its next setup into: nothing is, any more.)
+    QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/update")).removeRecursively();
 #endif
     auto *timer = new QTimer(this);
     timer->setInterval(60 * 60 * 1000);
@@ -67,12 +57,12 @@ Updater::Updater(QObject *parent) : QObject(parent), latest_(QStringLiteral("htt
     timer->start();
 }
 
-void Updater::setInstalled(Kind kind, const QString &package, const QString &file, const QString &folder)
+void Updater::setInstalled(const QString &package, const QString &file)
 {
-    kind_ = kind;
+    kind_ = file.isEmpty() ? Kind::Elsewhere : Kind::AppImage;
     package_ = package;
     appImage_ = file;
-    folder_ = folder;
+    emit changed();
 }
 
 QString Updater::newer() const
@@ -111,6 +101,7 @@ void Updater::ask(std::function<void(const Latest &)> then)
                    const QJsonObject release = QJsonDocument::fromJson(answer.bytes).object();
                    Latest latest;
                    latest.tag = release.value(QLatin1String("tag_name")).toString();
+                   // (Empty if the tag is no version, whatever the package.)
                    const QString file = QString::fromStdString(hlds::install::releaseFile(latest.tag.toStdString(), package_.toStdString()));
                    if (!answer.ok || file.isEmpty())
                    {
@@ -142,6 +133,7 @@ void Updater::check()
     ask([this](const Latest &) { turn(State::Idle); });
 }
 
+#ifdef Q_OS_LINUX
 void Updater::update()
 {
     if (state_ == State::Waiting)
@@ -187,11 +179,10 @@ void Updater::fetchFile(const Latest &latest, const QByteArray &sums)
         turn(State::Failed, QStringLiteral("%1 does not say what its file must be.").arg(latest.tag));
         return;
     }
-    // (An AppImage beside the one it replaces: on the same disk, so that
-    // putting it in is one step, all or nothing.)
-    if (kind_ != Kind::AppImage)
-        QDir().mkpath(folder_);
-    fetched_ = kind_ == Kind::AppImage ? appImage_ + QStringLiteral(".new") : folder_ + QLatin1Char('/') + QString::fromStdString(name);
+    // (Beside the one it replaces: on the same disk, so that putting it in is
+    // one step, all or nothing.)
+    fetched_ = appImage_ + QStringLiteral(".new");
+    constexpr qint64 kMostFile = 512 * 1024 * 1024;
     stop_ = fetch::toFile(
         this, latest.file, fetched_, kMostFile,
         [this, mine = turn_](int permille)
@@ -224,33 +215,22 @@ void Updater::putIn()
         turn(State::Waiting);
         return;
     }
-    QStringList arguments;
-    QString program = fetched_;
-    if (kind_ == Kind::AppImage)
+    const std::filesystem::path from = fetched_.toStdWString(), to = appImage_.toStdWString();
+    std::error_code ec;
+    const std::filesystem::perms was = std::filesystem::status(to, ec).permissions();
+    if (!ec)
+        std::filesystem::permissions(from, was | std::filesystem::perms::owner_exec, ec);
+    if (!ec)
+        std::filesystem::rename(from, to, ec);
+    if (ec)
     {
-        const std::filesystem::path from = fetched_.toStdWString(), to = appImage_.toStdWString();
-        std::error_code ec;
-        const std::filesystem::perms was = std::filesystem::status(to, ec).permissions();
-        if (!ec)
-            std::filesystem::permissions(from, was | std::filesystem::perms::owner_exec, ec);
-        if (!ec)
-            std::filesystem::rename(from, to, ec);
-        if (ec)
-        {
-            QFile::remove(fetched_);
-            turn(State::Failed, QStringLiteral("%1 could not be replaced: %2.").arg(appImage_, QString::fromLocal8Bit(ec.message().c_str())));
-            return;
-        }
-        program = appImage_;
+        QFile::remove(fetched_);
+        turn(State::Failed, QStringLiteral("%1 could not be replaced: %2.").arg(appImage_, QString::fromLocal8Bit(ec.message().c_str())));
+        return;
     }
-    else if (kind_ == Kind::Setup)
-        // (tools/package/windows/hlds-convert.iss: no questions, and the hub
-        // opened again after.)
-        arguments << QStringLiteral("/SILENT") << QStringLiteral("/SUPPRESSMSGBOXES") << QStringLiteral("/NORESTART") << QStringLiteral("/hubupdate=yes");
-    if (!start(program, arguments))
+    if (!start(appImage_))
     {
-        turn(State::Failed, kind_ == Kind::AppImage ? QStringLiteral("The new version is in place, but did not start: open it again yourself.")
-                                                    : QStringLiteral("The new version's setup did not start."));
+        turn(State::Failed, QStringLiteral("The new version is in place, but did not start: open it again yourself."));
         return;
     }
     turn(State::Idle);
@@ -267,3 +247,7 @@ void Updater::stop()
     stop_ = nullptr;
     turn(State::Idle);
 }
+#else
+void Updater::update() {}
+void Updater::stop() {}
+#endif

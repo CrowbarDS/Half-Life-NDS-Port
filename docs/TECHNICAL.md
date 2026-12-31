@@ -4958,12 +4958,14 @@ Qt and is tested without it (`test_install`, `test_hub`).
   shown. A room says its map as a hash, so a map of the player's own is named
   only if it is in their game folder.
 - *New versions* (`gui/Updater.cpp`): GitHub's latest release, asked once a
-  day unless turned off, and nothing put in without a click. The file must
-  have the SHA-256 the release's `SHA256SUMS.txt` gives. That catches a
-  damaged download, not a release somebody else made: nothing is signed. The
-  Windows setup is run with no questions; an AppImage is written beside the
-  old one and renamed over it, under the old one's name. A package from a
-  distribution's own tools is left to them, with a link.
+  day unless turned off. The hub says it is out and opens the download page.
+  Only the AppImage can put it in, after a click: the file must have the
+  SHA-256 the release's `SHA256SUMS.txt` gives, and is written beside the old
+  one and renamed over it, under the old one's name. That catches a damaged
+  download, not a release somebody else made: nothing is signed. On Windows
+  v0.8.0 fetched the next setup and ran it with no questions. A program that
+  fetches another and runs it is what virus scanners look for, and its setup
+  was flagged, so none of that is compiled there any more.
 - *Secure connections* are the system's: Windows' Schannel, macOS's own, and
   on Linux the system's OpenSSL, which Qt opens as it runs. The packages'
   scripts cannot see that need in the programs, so they name it themselves.

@@ -4,8 +4,8 @@
 ;
 ; <folder> is the one the portable .zip is made of. It goes into the player's
 ; own programs, so that neither it nor an update asks for an administrator.
-; The hub updates itself by running the next one with /SILENT and
-; /hubupdate=yes (gui/Updater.cpp), which opens it again after.
+; An update is the next one run by the player, over it: the hub only says that
+; there is one (gui/Updater.cpp).
 #if !Defined(Source) || !Defined(Arch) || !Defined(Version) || !Defined(Out)
   #error Give Source, Arch, Version and Out
 #endif
@@ -75,15 +75,8 @@ Name: "{autodesktop}\Half-Life DS Hub"; Filename: "{app}\hlds-convert-gui.exe"; 
 
 [Run]
 Filename: "{app}\hlds-convert-gui.exe"; Description: "Open Half-Life DS Hub"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\hlds-convert-gui.exe"; Flags: nowait; Check: IsHubUpdate
 
 [Code]
-{ Started by the hub, to update itself. }
-function IsHubUpdate: Boolean;
-begin
-  Result := ExpandConstant('{param:hubupdate|no}') = 'yes';
-end;
-
 function IsUpgrade: Boolean;
 begin
   Result := FileExists(ExpandConstant('{app}\unins000.exe'));

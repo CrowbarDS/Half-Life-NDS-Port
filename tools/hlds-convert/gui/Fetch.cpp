@@ -67,6 +67,7 @@ namespace fetch
                          });
     }
 
+#ifdef Q_OS_LINUX
     std::function<void()> toFile(QObject *owner, const QUrl &url, const QString &to, qint64 most, std::function<void(int)> progress,
                                  std::function<void(const Answer &)> done)
     {
@@ -135,4 +136,5 @@ namespace fetch
                 reply->abort();
         };
     }
+#endif
 }

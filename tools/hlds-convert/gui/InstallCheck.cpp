@@ -198,11 +198,6 @@ namespace
                 if (file.open(QIODevice::WriteOnly))
                     file.write(bytes);
             };
-            const auto get = [&](const QString &name)
-            {
-                QFile file(place + QLatin1Char('/') + name);
-                return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-            };
             const auto release = [&](const QByteArray &tag, const QByteArray &sums)
             {
                 const QByteArray at = QUrl::fromLocalFile(place).toEncoded() + '/';
@@ -212,22 +207,7 @@ namespace
             };
             Updater &updater = *hub.updater();
             const auto idle = [&] { return updater.state() == Updater::State::Idle || updater.state() == Updater::State::Failed; };
-            QStringList started;
-            int replaced = 0;
-            updater.start = [&](const QString &program, const QStringList &arguments)
-            {
-                started = QStringList(program) + arguments;
-                return true;
-            };
-            // (The check goes on after it.)
-            QObject::disconnect(&updater, &Updater::replaced, nullptr, nullptr);
-            QObject::connect(&updater, &Updater::replaced, &updater, [&] { ++replaced; });
             updater.setSource(QUrl::fromLocalFile(place + QStringLiteral("/latest.json")));
-            const QString old = place + QStringLiteral("/old");
-            updater.setInstalled(Updater::Kind::AppImage, QStringLiteral("made"), old, place + QStringLiteral("/fetched"));
-            put(QStringLiteral("old"), "the old program");
-            put(QStringLiteral("new"), "the new program");
-            const QByteArray sum = QCryptographicHash::hash("the new program", QCryptographicHash::Sha256).toHex();
             release("v0.0.1", "");
             updater.check();
             check(until(idle) && updater.answered() && updater.newer().isEmpty(), "an older release is no update");
@@ -238,6 +218,28 @@ namespace
             shot("1-home-update");
             hub.show(Hub::Settings);
             shot("1-settings-update");
+            check(!press("Update now") && idle(), "a package's program is left to its package, or to the page");
+#ifdef Q_OS_LINUX
+            const auto get = [&](const QString &name)
+            {
+                QFile file(place + QLatin1Char('/') + name);
+                return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+            };
+            QString started;
+            int replaced = 0;
+            updater.start = [&](const QString &program)
+            {
+                started = program;
+                return true;
+            };
+            // (The check goes on after it.)
+            QObject::disconnect(&updater, &Updater::replaced, nullptr, nullptr);
+            QObject::connect(&updater, &Updater::replaced, &updater, [&] { ++replaced; });
+            const QString old = place + QStringLiteral("/old");
+            updater.setInstalled(QStringLiteral("made"), old);
+            put(QStringLiteral("old"), "the old program");
+            put(QStringLiteral("new"), "the new program");
+            const QByteArray sum = QCryptographicHash::hash("the new program", QCryptographicHash::Sha256).toHex();
             check(press("Update now") && until(idle) && updater.state() == Updater::State::Failed && get(QStringLiteral("old")) == "the old program" &&
                       !QFile::exists(old + QStringLiteral(".new")) && started.isEmpty(),
                   "one that does not sum to what it must is not put in");
@@ -251,18 +253,9 @@ namespace
             check(until([&] { return updater.state() == Updater::State::Waiting; }) && get(QStringLiteral("old")) == "the old program",
                   "one that is waits for the card to be done with");
             hub.setWriting(false);
-            check(press("Update now") && replaced == 1 && get(QStringLiteral("old")) == "the new program" && started == QStringList(old), "... and is put in");
-            updater.setInstalled(Updater::Kind::Setup, QStringLiteral("made"), {}, place + QStringLiteral("/fetched"));
-            updater.update();
-            check(until([&] { return replaced == 2; }) && started.size() == 5 && started.contains(QStringLiteral("/hubupdate=yes")) &&
-                      get(QStringLiteral("fetched/hlds-convert-v99.0.0-made")) == "the new program",
-                  "a setup is run, with no questions");
-            updater.setInstalled(Updater::Kind::Portable, QStringLiteral("made"), {}, place + QStringLiteral("/fetched"));
-            updater.update();
-            check(until([&] { return replaced == 3; }) && started.size() == 1, "... or with them, over a folder that was unpacked");
-            updater.setInstalled(Updater::Kind::Elsewhere, {}, {}, {});
-            updater.update();
-            check(idle() && replaced == 3, "a package's program is left to its package");
+            check(press("Update now") && replaced == 1 && get(QStringLiteral("old")) == "the new program" && started == old, "... and is put in");
+            updater.setInstalled({}, {});
+#endif
             updater.setSource(QUrl::fromLocalFile(place + QStringLiteral("/none")));
             updater.check();
             check(until(idle) && updater.state() == Updater::State::Failed, "nobody answers");

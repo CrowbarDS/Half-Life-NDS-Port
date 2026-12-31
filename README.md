@@ -96,7 +96,7 @@ It opens on a hub, the one place for everything outside the console:
 - **Install games:** from Steam, a folder, a disc or a disc image.
 - **My card:** which games are behind, one click to update them, and backups of your saved games.
 - **Online:** how many people are playing, and which games are open. Never a name.
-- **Updates:** it says when a new version is out, and installs it itself on Windows and as an AppImage.
+- **Updates:** it says when a new version is out. The AppImage installs it itself; on other systems, a button opens the download page.
 
 <details>
 <summary><b>From the PlayStation 2 disc</b></summary>

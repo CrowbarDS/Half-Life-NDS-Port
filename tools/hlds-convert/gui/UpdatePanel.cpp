@@ -66,15 +66,16 @@ void UpdatePanel::refresh()
         text = QStringLiteral("It can be put in once the card is done with.");
     else if (fetching)
         text = QStringLiteral("Downloading it...");
-    else if (updater.kind() == Updater::Kind::Portable)
-        text += QStringLiteral(" The new one comes with a setup: from then on it updates itself. The folder you run this one from can then be deleted.");
+#ifdef Q_OS_WIN
+    else
+        text += QStringLiteral(" Get the new setup from the download page, close this window and run it: your settings and what you converted are kept.");
+#endif
     say(text_, text, state == Updater::State::Failed ? kBad : nullptr);
     bar_->setVisible(fetching);
     bar_->setRange(0, updater.permille() < 0 ? 0 : 1000);
     bar_->setValue(qMax(updater.permille(), 0));
     go_->setText(state == Updater::State::Failed ? QStringLiteral("Try again")
-                 : updater.kind() == Updater::Kind::Portable ? QStringLiteral("Get the setup")
-                                                             : QStringLiteral("Update now"));
+                                                    : QStringLiteral("Update now"));
     go_->setVisible(here && !fetching);
     go_->setEnabled(!busy && state != Updater::State::Asking);
     stop_->setVisible(fetching);

@@ -1,16 +1,16 @@
 #pragma once
 
 // The hub's own new versions: whether there is one (GitHub is asked once a
-// day at the most), and putting it in, where this program can -- the Windows
-// setup, and the AppImage. Nothing is put in unless the player says so.
+// day at the most), and, of the AppImage alone, putting it in when the player
+// says so. Everywhere else the download page is shown: a program that fetches
+// another and runs it is what a virus scanner looks for, so on Windows none of
+// that is even compiled.
 
 #include <QObject>
-#include <QStringList>
+#include <QString>
 #include <QUrl>
 
 #include <functional>
-
-class QTimer;
 
 class Updater : public QObject
 {
@@ -19,10 +19,8 @@ public:
     /// How this program got onto this computer.
     enum class Kind
     {
-        Setup,     ///< Windows, by its setup: the new one's is run
-        Portable,  ///< Windows, a folder unpacked: the setup is offered
         AppImage,  ///< the file is replaced
-        Elsewhere, ///< a package, or an app put somewhere: the page is shown
+        Elsewhere, ///< anything else: the page is shown
     };
     enum class State
     {
@@ -51,8 +49,8 @@ public:
     /// Asks, if the player lets it and a day has gone by.
     void daily();
     void check();
-    /// Fetches the new version, checks it and puts it in: the program then
-    /// ends, and the new one starts.
+    /// The AppImage: fetches the new version, checks it and puts it in; the
+    /// program then ends, and the new one starts. Nothing, for the others.
     void update();
     void stop();
     /// What the hub is doing that must be done first.
@@ -62,11 +60,11 @@ public:
     /// What is new in newer().
     QUrl notes() const;
 
-    /// (hlds-install-check: another place to ask, another program to replace,
-    /// and what is started in place of the real one.)
+    /// (hlds-install-check: another place to ask, another program to replace
+    /// -- none: a package's -- and what is started in place of the real one.)
     void setSource(const QUrl &latest) { latest_ = latest; }
-    void setInstalled(Kind kind, const QString &package, const QString &file, const QString &folder);
-    std::function<bool(const QString &program, const QStringList &arguments)> start;
+    void setInstalled(const QString &package, const QString &file);
+    std::function<bool(const QString &program)> start;
 
 signals:
     void changed();
@@ -85,9 +83,8 @@ private:
     void turn(State state, const QString &why = {});
 
     Kind kind_ = Kind::Elsewhere;
-    QString package_; ///< the release's file for this program: "windows-x64-setup.exe"
+    QString package_; ///< the release's file for this program: "linux-x86_64.AppImage"
     QString appImage_;
-    QString folder_; ///< where a setup is fetched to
     QString fetched_;
     QUrl latest_;
     State state_ = State::Idle;
