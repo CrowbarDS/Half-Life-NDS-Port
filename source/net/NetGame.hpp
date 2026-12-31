@@ -583,6 +583,7 @@ namespace hlrt
         // A map's archive sent from the card (FetchFrom::MapCard), read
         // from its file a piece at a time.
         std::FILE *fetchFile_[hldata::FetchHost::kSending] = {};
+        std::uint32_t fetchBadAt_[hldata::FetchHost::kSending] = {}; ///< since when it cannot be read (0: it can)
         char fetchName_[hldata::FetchHost::kSending][hldata::kMapCardHeadBytes] = {};
         bool fetchPiece(int k, std::uint32_t at, std::uint8_t *to, int count);
 

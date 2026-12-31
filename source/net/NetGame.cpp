@@ -1,6 +1,12 @@
 // (Games between consoles: only in a program that has them, HlGameBuild.hpp.)
 #include "HlGameBuild.hpp"
 #if HLDS_WITH(NET)
+#ifndef HLDS_CHILD
+// (The paces of what is sent online: a DSi's alone, as the maps sent are.)
+#include <nds/ndstypes.h>
+#define HL_PACE_CODE TWL_CODE __attribute__((noinline))
+#define HL_PACE_INNER TWL_CODE
+#endif
 #include "net/NetGame.hpp"
 #include "HlNetNext.hpp"
 #include "net/AirDevice.hpp"
@@ -106,6 +112,9 @@ namespace hlrt
         /// ... online: one whose network dropped has a minute to come back
         /// (netlink::reconnecting), and goes on from where it was.
         constexpr std::uint32_t kMapQuietOnline = 70 * 60;
+        /// What is being sent not to be read from the card for this long: it
+        /// is said that there is none (a read is tried again meanwhile).
+        constexpr std::uint32_t kFetchBadVblanks = 5 * 60;
         /// (mapHave_: nothing heard yet of this map.)
         constexpr std::uint8_t kMapUnheard = 0xFF;
 #ifndef HLDS_CHILD
@@ -119,6 +128,8 @@ namespace hlrt
             std::uint8_t data[16384];
         };
         TWL_BSS MapReadBlock mapReadBlocks[hldata::FetchHost::kSending];
+        /// How fast each sending goes, online.
+        TWL_BSS hldata::FetchPace fetchPaces[hldata::FetchHost::kSending];
         // (What the lobby says of the host's map: the DSi's memory too.)
         TWL_DATA const char kMapText[] = "%s";
         TWL_DATA const char kMapNoRoom[] = "There is not enough room on the card for the host's map.";
@@ -1167,6 +1178,12 @@ namespace hlrt
     int NetGame::fetchHostFrame(int most)
     {
         fetch_.frame(online() ? kOnlineAnswerFrames : NetSentLately::kFrames);
+        // (Online, each sending at the pace the way there is found to take:
+        // in the DSi's memory. A DS sends no maps, and keeps the fixed one.)
+        FetchPace *const paces = online() && isDSiMode() ? fetchPaces : nullptr;
+        const std::uint32_t now = Global::vblanks();
+        if (paces != nullptr)
+            fetch_.pace(paces, now);
         // Let go of what nobody wants any more.
         for (int k = 0; k < FetchHost::kSending; ++k)
         {
@@ -1175,6 +1192,8 @@ namespace hlrt
                 std::free(fetchData_[k]);
                 fetchData_[k] = nullptr;
             }
+            if (!fetch_.sending[k].on)
+                fetchBadAt_[k] = 0;
             if (!fetch_.sending[k].on && fetchFile_[k] != nullptr)
             {
                 std::fclose(fetchFile_[k]);
@@ -1241,7 +1260,7 @@ namespace hlrt
         {
             FetchHost::Sending *s = nullptr;
             std::uint32_t index = 0;
-            if (!fetch_.next(s, index))
+            if (!fetch_.next(s, index, paces, now))
                 break;
             const int k = static_cast<int>(s - fetch_.sending);
             const std::uint32_t at = index * kFetchPiece;
@@ -1253,7 +1272,21 @@ namespace hlrt
                                        : fetchFile_[k] != nullptr && fetchPiece(k, at, piece, head.count) ? piece
                                                                               : nullptr;
             if (data == nullptr)
+            {
+                // (The card would not give it: tried again, and those waiting
+                // for it told if it never does.)
+                if (fetchBadAt_[k] == 0)
+                    fetchBadAt_[k] = now != 0 ? now : 1;
+                else if (now - fetchBadAt_[k] >= kFetchBadVblanks)
+                {
+                    netSay(match_, netEvent(NetEventType::FetchNone, static_cast<int>(head.from),
+                                            static_cast<std::int16_t>(head.what & 0xFFFF),
+                                            static_cast<std::int16_t>(head.what >> 16)));
+                    fetch_.drop(k);
+                }
                 break;
+            }
+            fetchBadAt_[k] = 0;
             std::uint8_t bytes[kNetCmdBytes];
             const int size = fetchWrite(head, data, bytes);
             if (size > 0)
@@ -1306,6 +1339,7 @@ namespace hlrt
             {
                 block.valid = false;
                 block.start = from - from % sizeof(block.data);
+                std::clearerr(file);
                 if (std::fseek(file, static_cast<long>(block.start), SEEK_SET) != 0)
                     return false;
                 block.bytes = static_cast<std::uint32_t>(std::fread(block.data, 1, sizeof(block.data), file));
@@ -1465,14 +1499,28 @@ namespace hlrt
         std::uint8_t id = 0;
         std::uint32_t base = 0;
         std::uint64_t bits = 0;
-        if (fetchHaveRead(bytes, size, id, base, bits))
-            fetch_.have(from, id, base, bits);
+        std::uint32_t more[kFetchMoreWords];
+        bool far = false;
+        if (!fetchHaveRead(bytes, size, id, base, bits, more, &far))
+            return;
+        fetch_.have(from, id, base, bits);
+        if (online())
+            fetch_.paceHave(fetchPaces, from, id, base, far ? more : nullptr, Global::vblanks());
     }
 
     /// ... and a client's, in place of the game's frame (0: none yet).
     HL_TWL_CODE int NetGame::mapHaveReply(std::uint8_t *reply)
     {
-        return taking_.known ? fetchHaveWrite(taking_.id, taking_.base, taking_.have, reply) : 0;
+        if (!taking_.known)
+            return 0;
+        if (!online())
+            return fetchHaveWrite(taking_.id, taking_.base, taking_.have, reply);
+        // (Online, of more: a long way holds more pieces than 64. And said
+        // every frame, so that no event need say it too: fetchTick.)
+        std::uint32_t more[kFetchMoreWords];
+        mapBuild_.have(taking_.base, taking_.have, more);
+        takingSaidAt_ = Global::vblanks();
+        return fetchHaveWrite(taking_.id, taking_.base, taking_.have, reply, kNetReplyBytes, more);
     }
 
     HL_TWL_CODE void NetGame::mapHeard(const NetEvent &event)
@@ -4067,6 +4115,8 @@ namespace hlrt
                 for (int k = 0; k < 4; ++k)
                     bits |= static_cast<std::uint64_t>(static_cast<std::uint16_t>(event.v[1 + k])) << (16 * k);
                 fetch_.have(event.from, event.a, static_cast<std::uint16_t>(event.v[0]), bits);
+                if (online() && isDSiMode())
+                    fetch_.paceHave(fetchPaces, event.from, event.a, static_cast<std::uint16_t>(event.v[0]), nullptr, Global::vblanks());
                 continue;
             }
             if (event.type == NetEventType::FetchAgain && isHost())

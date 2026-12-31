@@ -382,6 +382,16 @@ if(HLDS_BUILD_TESTS)
         set_tests_properties(test_gameflags_same_${hlds_flag_game} PROPERTIES FIXTURES_REQUIRED gameflags)
     endforeach()
 
+    # The console's own code that puts a map sent to it together on its card
+    # (the ROM's source, over stand-ins: tests/console/). Where the C library
+    # has what the console's has of files and folders.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_executable(test_mapshare tests/test_mapshare.cpp)
+        target_include_directories(test_mapshare BEFORE PRIVATE tests/console "${REPO_ROOT}/source")
+        target_link_libraries(test_mapshare PRIVATE hlds_convert_core)
+        add_test(NAME test_mapshare COMMAND test_mapshare)
+    endif()
+
     # Not a suite: the port's side of tools/ref/diag.sh, a scenario played
     # through the game's code and logged as the real game's diagnostic build
     # logs it.

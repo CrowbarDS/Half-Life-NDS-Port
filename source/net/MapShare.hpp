@@ -82,7 +82,8 @@ namespace hlrt
         bool piece(std::uint32_t index, const std::uint8_t *data, int count);
         /// What FetchHave says: the first piece lacking, and of the window
         /// past it, which are here (copied, or come).
-        void have(std::uint32_t &base, std::uint64_t &bits);
+        /// (`more`, online: of those past the window too -- kFetchMoreWords.)
+        void have(std::uint32_t &base, std::uint64_t &bits, std::uint32_t *more = nullptr);
         bool complete() const { return lacking_ == 0; }
         /// The file closed, to be checked (false: it would not close); stop:
         /// closed, and gone.
@@ -95,8 +96,12 @@ namespace hlrt
         std::uint32_t toCome() const { return toCome_; }
         std::uint32_t come() const { return come_; }
         int percent() const;
+        /// How long the card took to write what came of the host's (what
+        /// vertical blanks passed in it: right on the whole).
+        std::uint32_t writingMs() const { return writing_ * 1000 / 60; }
 
     private:
+        std::uint32_t writing_ = 0;
         Stage stage_ = Stage::Off;
         std::FILE *file_ = nullptr, *source_ = nullptr;
         int sourceAt_ = -1;            ///< which of the found archives source_ is
@@ -114,6 +119,13 @@ namespace hlrt
         void readArchive(const char *path);
         bool copySlice();
         bool writeAt(std::uint32_t at, const std::uint8_t *data, std::uint32_t bytes);
+        // The host's pieces gathered in blocks of the file, each written once
+        // all that is wanted of it is here: a card takes one long write far
+        // faster than thirty short ones out of order. (Without the room for
+        // them: each written as it comes.)
+        void gather();
+        bool put(std::uint32_t piece, std::uint32_t at, const std::uint8_t *data, std::uint32_t bytes);
+        bool flush(int block);
     };
 
     namespace mapshare

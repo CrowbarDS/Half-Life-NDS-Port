@@ -2195,14 +2195,28 @@ Milestone 11, "levels of detail".
     same length, not the same level); and asks the host for the rest, as
     anything else is asked for (`FetchFrom::MapCard`), its FetchHave saying
     it has the pieces it copied, so that the host's window passes them by.
-    What comes is written where it goes, through a buffer, and all of it is
-    checked once it is whole: wrong, it is sent again whole. A client
+    What comes is gathered in blocks of 16 KB of the file, each written once
+    all that is wanted of it is here (a card takes one long write far faster
+    than thirty short ones out of order), and all of it is
+    checked once it is whole: wrong, it is sent again whole. A file the
+    host's card will not give is tried again for five seconds, then said to
+    be not there, so that nobody waits for it for ever. A client
     answers each piece with a small frame of its own (`kNetFrameFetchHave`,
     in place of the game's, as a guest does) rather than an event, which
     would wait behind the game's. What was sent is never put over the
     player's own map: it is played from where it was put
     (`Global::setMapFile`), and kept, one version a map, so the next time
-    nothing is sent. A DSi's alone: the code and its tables are in the
+    nothing is sent. **Online**, a piece takes from a twentieth of a second
+    to most of one to be answered, so the host keeps a pace for each sending
+    (`FetchPace`, `shared/HlAirBank.hpp`): it measures the answers' time,
+    takes a piece for lost once eight sent after it have come or its answer
+    is long overdue, and has 16 to 256 pieces on their way, more while they
+    get through and fewer when over one in eight is lost. The client says of
+    256 pieces past the first it lacks instead of 64; an older version reads
+    and says the 64, and the two still play together. (Before, a fixed
+    quarter of a second sent everything two or three times over a long way.
+    `test_airfetch` plays the ways: 250 ms and one in twenty lost went from
+    55 to 126 KB/s.) A DSi's alone: the code and its tables are in the
     DSi's memory, and a DS goes by the map's name as before.
   - **A link lost in a match** (the local wireless). The host keeps the
     player's place until the match ends: name, frags, look, known by the

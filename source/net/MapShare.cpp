@@ -5,7 +5,9 @@
 
 #ifndef HLDS_CHILD
 
+#include <cstdlib>
 #include <cstring>
+#include <malloc.h>
 #include <nds.h>
 #include <dirent.h>
 #include <sys/stat.h>
@@ -84,6 +86,22 @@ namespace hlrt
         /// The file's own write buffer: the card takes large writes far
         /// faster than many small ones.
         TWL_BSS std::uint8_t writeRoom[16 * 1024];
+        /// The blocks the host's pieces are gathered in (MapBuild::gather):
+        /// as many as hold what can be on its way at once (FetchPace::kSlots
+        /// pieces), and a few. Theirs only while a map is coming.
+        constexpr std::uint32_t kGatherBytes = 16 * 1024;
+        constexpr int kGathered = 12;
+        struct Gathered
+        {
+            std::uint32_t at;    ///< where in the file; kNowhere: free
+            std::uint32_t first; ///< the piece its first byte is of
+            std::uint32_t came;  ///< a bit for each piece here, from `first`
+            int left;            ///< still wanted of it
+        };
+        constexpr std::uint32_t kNowhere = 0xFFFFFFFFu;
+        static_assert(kGatherBytes / hldata::kFetchPiece + 2 <= 32, "a block of more pieces than bits");
+        TWL_BSS Gathered gathered[kGathered];
+        TWL_BSS std::uint8_t *gatherRoom;
 
         /// The host: its map's archive up to its members, and each member's
         /// extent and crc32 (MapSum's membersOf).
@@ -368,6 +386,7 @@ namespace hlrt
         std::memset(got, 0, sizeof(got));
         lacking_ = first_ = toCome_ = come_ = copied_ = toCopy_ = 0;
         need(0, sent);
+        gather();
         char part[160];
         mapshare::partPath(part, sizeof(part));
         file_ = std::fopen(part, kWrite);
@@ -610,6 +629,7 @@ namespace hlrt
         if (source_ != nullptr)
             std::fclose(source_);
         source_ = nullptr;
+        gather();
         stage_ = Stage::Fetching;
         return true;
     }
@@ -641,18 +661,105 @@ namespace hlrt
             skip = hldata::kMapCardHeadBytes - at;
             std::memcpy(sentHead + at, data, skip);
         }
-        if (!writeAt(at + skip - hldata::kMapCardHeadBytes, data + skip, expect - skip))
+        setBit(got, index);
+        --lacking_;
+        come_ += expect;
+        if (!put(index, at + skip - hldata::kMapCardHeadBytes, data + skip, expect - skip))
         {
             stage_ = Stage::Failed;
             return false;
         }
-        setBit(got, index);
-        --lacking_;
-        come_ += expect;
         return true;
     }
 
-    HL_TWL_CODE void MapBuild::have(std::uint32_t &base, std::uint64_t &bits)
+    HL_TWL_CODE void MapBuild::gather()
+    {
+        if (gatherRoom == nullptr)
+            gatherRoom = static_cast<std::uint8_t *>(memalign(32, kGatherBytes * kGathered));
+        for (Gathered &g : gathered)
+            g.at = kNowhere;
+        writing_ = 0;
+    }
+
+    /// Piece `piece`'s bytes, for `at` of the file (its mark, got, is set).
+    HL_TWL_CODE bool MapBuild::put(std::uint32_t piece, std::uint32_t at, const std::uint8_t *data, std::uint32_t bytes)
+    {
+        if (gatherRoom == nullptr)
+            return writeAt(at, data, bytes);
+        while (bytes > 0)
+        {
+            const std::uint32_t start = at & ~(kGatherBytes - 1), in = at - start;
+            const std::uint32_t take = bytes < kGatherBytes - in ? bytes : kGatherBytes - in;
+            int mine = -1, free = -1, lowest = 0;
+            for (int b = 0; b < kGathered; ++b)
+            {
+                if (gathered[b].at == start)
+                    mine = b;
+                else if (gathered[b].at == kNowhere)
+                    free = b;
+                if (gathered[b].at < gathered[lowest].at)
+                    lowest = b;
+            }
+            if (mine < 0)
+            {
+                // (None free: the furthest behind goes as it is.)
+                if (free < 0 && !flush(lowest))
+                    return false;
+                mine = free < 0 ? lowest : free;
+                Gathered &g = gathered[mine];
+                g.at = start;
+                g.first = (start + hldata::kMapCardHeadBytes) / hldata::kFetchPiece;
+                g.came = 0;
+                g.left = 1; // (this one)
+                const std::uint32_t last = (start + hldata::kMapCardHeadBytes + kGatherBytes - 1) / hldata::kFetchPiece;
+                for (std::uint32_t p = g.first; p <= last && p < pieces_; ++p)
+                    g.left += want(p) ? 1 : 0;
+            }
+            Gathered &g = gathered[mine];
+            std::memcpy(gatherRoom + static_cast<std::uint32_t>(mine) * kGatherBytes + in, data, take);
+            g.came |= 1u << (piece - g.first);
+            if (--g.left <= 0 && !flush(mine))
+                return false;
+            at += take;
+            data += take;
+            bytes -= take;
+        }
+        return true;
+    }
+
+    /// A block written: what came of it, each run at once (what lies between
+    /// was copied from this card's own, and is there), and let go of.
+    HL_TWL_CODE bool MapBuild::flush(int block)
+    {
+        Gathered &g = gathered[block];
+        const std::uint8_t *room = gatherRoom + static_cast<std::uint32_t>(block) * kGatherBytes;
+        const std::uint32_t file = sent_ - hldata::kMapCardHeadBytes;
+        const std::uint32_t end = g.at + kGatherBytes < file ? g.at + kGatherBytes : file;
+        bool good = true;
+        for (int n = 0; n < 32 && good;)
+        {
+            if (!((g.came >> n) & 1))
+            {
+                ++n;
+                continue;
+            }
+            const int from = n;
+            while (n < 32 && ((g.came >> n) & 1))
+                ++n;
+            const std::uint32_t head = hldata::kMapCardHeadBytes;
+            std::uint32_t at = (g.first + static_cast<std::uint32_t>(from)) * hldata::kFetchPiece;
+            std::uint32_t to = (g.first + static_cast<std::uint32_t>(n)) * hldata::kFetchPiece - head;
+            at = at < g.at + head ? g.at : at - head;
+            to = to < end ? to : end;
+            const std::uint32_t began = Global::vblanks();
+            good = writeAt(at, room + (at - g.at), to - at);
+            writing_ += Global::vblanks() - began;
+        }
+        g.at = kNowhere;
+        return good;
+    }
+
+    HL_TWL_CODE void MapBuild::have(std::uint32_t &base, std::uint64_t &bits, std::uint32_t *more)
     {
         while (first_ < pieces_ && !want(first_))
             ++first_;
@@ -664,13 +771,28 @@ namespace hlrt
             if (p >= pieces_ || !want(p))
                 bits |= std::uint64_t(1) << k;
         }
+        for (std::uint32_t k = 0; more != nullptr && k < 32u * hldata::kFetchMoreWords; ++k)
+        {
+            const std::uint32_t p = first_ + 1 + hldata::kFetchWindow + k;
+            if ((k & 31) == 0)
+                more[k >> 5] = 0;
+            if (p >= pieces_ || !want(p))
+                more[k >> 5] |= 1u << (k & 31);
+        }
     }
 
     HL_TWL_CODE bool MapBuild::close()
     {
         bool good = true;
+        for (int b = 0; b < kGathered && gatherRoom != nullptr; ++b)
+        {
+            if (file_ != nullptr && gathered[b].at != kNowhere)
+                good = flush(b) && good;
+        }
+        std::free(gatherRoom);
+        gatherRoom = nullptr;
         if (file_ != nullptr)
-            good = std::fclose(file_) == 0;
+            good = std::fclose(file_) == 0 && good;
         file_ = nullptr;
         if (source_ != nullptr)
             std::fclose(source_);
@@ -681,6 +803,9 @@ namespace hlrt
     HL_TWL_CODE void MapBuild::stop()
     {
         const bool had = file_ != nullptr || stage_ != Stage::Off;
+        // (What was gathered is of no use: the file goes.)
+        for (Gathered &g : gathered)
+            g.at = kNowhere;
         close();
         if (dir_ != nullptr)
             closedir(static_cast<DIR *>(dir_));

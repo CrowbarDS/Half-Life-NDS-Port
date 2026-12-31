@@ -122,6 +122,196 @@ namespace
         return -1;
     }
 
+    /// A map's archive over the Internet, as NetGame sends and takes it: four
+    /// pieces a frame, `away` blanks each way, `loss` in a hundred lost each
+    /// way. `paced`: FetchPace, else the fixed time of before v0.8.1; `far`:
+    /// the guest says of all it can (one of before does not). `takes`: the
+    /// pieces it can write a frame, 24 waiting and the rest lost. `gap`: the
+    /// frame its network goes at, for `gone` frames. `late`: some of what
+    /// comes, comes a few blanks later than what was sent after it.
+    struct Line
+    {
+        int away = 3, loss = 0;
+        bool paced = true, far = true;
+        int takes = 99, gap = -1, gone = 0;
+        bool late = false;
+    };
+    struct Went
+    {
+        int frames = -1; ///< -1: it never came whole
+        std::uint32_t sent = 0;
+        int longest = 0; ///< with nothing new come (blanks)
+        int kbs(int pieces) const { return frames > 0 ? pieces * kFetchPiece / 1024 * 60 / frames : 0; }
+        int percent(int pieces) const { return static_cast<int>(sent * 100 / static_cast<std::uint32_t>(pieces)); }
+    };
+    Went overInternet(int pieces, const Line &line)
+    {
+        struct Coming
+        {
+            int at;
+            std::uint8_t id;
+            std::uint32_t index;
+        };
+        struct Saying
+        {
+            int at;
+            std::uint8_t bytes[kNetReplyBytes];
+            int size;
+        };
+        FetchHost host;
+        static FetchPace paces[FetchHost::kSending];
+        for (FetchPace &pace : paces)
+            pace = FetchPace();
+        std::vector<Coming> down;
+        std::vector<Saying> up;
+        std::vector<std::uint32_t> queue;
+        std::vector<bool> has(static_cast<std::size_t>(pieces) + 400, false);
+        Went went;
+        std::uint32_t base = 0;
+        std::uint8_t id = 0;
+        int lastCame = 0;
+        const std::uint32_t bytes = static_cast<std::uint32_t>(pieces) * kFetchPiece;
+        host.ask(1, FetchFrom::MapCard, 5);
+        for (int frame = 1; frame < 60 * 60 * 20; ++frame)
+        {
+            const std::uint32_t now = static_cast<std::uint32_t>(frame) + 65000; // (sixteen bits go round)
+            const bool cut = line.gap >= 0 && frame >= line.gap && frame < line.gap + line.gone;
+            // The host.
+            for (std::size_t i = 0; i < up.size();)
+            {
+                if (up[i].at > frame)
+                {
+                    ++i;
+                    continue;
+                }
+                std::uint8_t of = 0;
+                std::uint32_t from = 0, more[kFetchMoreWords];
+                std::uint64_t bits = 0;
+                bool far = false;
+                if (fetchHaveRead(up[i].bytes, up[i].size, of, from, bits, more, &far))
+                {
+                    host.have(1, of, from, bits);
+                    if (line.paced)
+                        host.paceHave(paces, 1, of, from, far ? more : nullptr, now);
+                }
+                up.erase(up.begin() + static_cast<std::ptrdiff_t>(i));
+            }
+            host.frame(15);
+            if (line.paced)
+                host.pace(paces, now);
+            int who = 0;
+            FetchHost::Asked asked;
+            while (host.nextAsked(who, asked))
+                host.begin(who, asked, 5, bytes, bytes, 0, 0);
+            for (int n = 0; n < 4; ++n)
+            {
+                FetchHost::Sending *s = nullptr;
+                std::uint32_t index = 0;
+                if (!host.next(s, index, line.paced ? paces : nullptr, now))
+                    break;
+                ++went.sent;
+                if (!cut && std::rand() % 100 >= line.loss)
+                    down.push_back({frame + line.away + (line.late && std::rand() % 10 == 0 ? 2 : 0), s->head.id, index});
+            }
+            // The guest.
+            for (std::size_t i = 0; i < down.size();)
+            {
+                if (down[i].at > frame)
+                {
+                    ++i;
+                    continue;
+                }
+                if (!cut && queue.size() < 24)
+                {
+                    id = down[i].id;
+                    queue.push_back(down[i].index);
+                }
+                down.erase(down.begin() + static_cast<std::ptrdiff_t>(i));
+            }
+            for (int n = 0; n < line.takes && !queue.empty(); ++n)
+            {
+                if (!has[queue.front()])
+                {
+                    went.longest = frame - lastCame > went.longest ? frame - lastCame : went.longest;
+                    lastCame = frame;
+                }
+                has[queue.front()] = true;
+                queue.erase(queue.begin());
+            }
+            while (base < static_cast<std::uint32_t>(pieces) && has[base])
+                ++base;
+            if (base >= static_cast<std::uint32_t>(pieces))
+            {
+                went.frames = frame;
+                return went;
+            }
+            // (Nothing for three seconds: asked again, as fetchTick does.)
+            if (frame - lastCame > 180 && (frame - lastCame) % 180 == 1 && !cut)
+                host.ask(1, FetchFrom::MapCard, 5);
+            if ((frame & 7) != 0 && id != 0 && !cut && std::rand() % 100 >= line.loss)
+            {
+                Saying said{frame + line.away, {}, 0};
+                std::uint64_t bits = 0;
+                std::uint32_t more[kFetchMoreWords] = {};
+                for (std::uint32_t k = 0; k < static_cast<std::uint32_t>(kFetchWindow); ++k)
+                    bits |= static_cast<std::uint64_t>(base + 1 + k >= static_cast<std::uint32_t>(pieces) || has[base + 1 + k]) << k;
+                for (std::uint32_t k = 0; k < 32u * kFetchMoreWords; ++k)
+                {
+                    const std::uint32_t p = base + 1 + kFetchWindow + k;
+                    more[k >> 5] |= static_cast<std::uint32_t>(p >= static_cast<std::uint32_t>(pieces) || has[p]) << (k & 31);
+                }
+                said.size = fetchHaveWrite(id, base, bits, said.bytes, kNetReplyBytes, line.far ? more : nullptr);
+                up.push_back(said);
+            }
+        }
+        return went;
+    }
+
+    void testOnline()
+    {
+        constexpr int kPieces = 2500; // (a map and a half's megabyte)
+        std::printf("  a round trip, lost: before, KB/s and sent of a hundred; now\n");
+        for (const int trip : {40, 120, 250, 400, 600, 900})
+        {
+            for (const int loss : {0, 2, 5, 10})
+            {
+                Line line;
+                line.away = trip * 60 / 2000 > 0 ? trip * 60 / 2000 : 1;
+                line.loss = loss;
+                line.late = true;
+                const Went now = overInternet(kPieces, line);
+                line.paced = line.far = false;
+                const Went was = overInternet(kPieces, line);
+                std::printf("  %4d ms %3d%%: %4d %4d; %4d %4d\n", trip, loss, was.kbs(kPieces), was.percent(kPieces), now.kbs(kPieces),
+                            now.percent(kPieces));
+                char what[96];
+                std::snprintf(what, sizeof(what), "online, %d ms and %d%% lost: it comes, and no slower than before", trip, loss);
+                check(now.frames > 0 && now.kbs(kPieces) * 20 >= was.kbs(kPieces) * 19, what);
+                std::snprintf(what, sizeof(what), "online, %d ms and %d%% lost: hardly any sent for nothing", trip, loss);
+                check(now.percent(kPieces) <= 104 + loss * 2, what);
+            }
+        }
+        Line line;
+        line.away = 7;
+        line.far = false;
+        check(overInternet(kPieces, line).kbs(kPieces) >= 60, "online, to a guest of before: it says of 64, and gets it");
+        line.far = true;
+        line.takes = 1;
+        const Went slow = overInternet(kPieces, line);
+        std::printf("  a guest that takes one a frame: %d KB/s, %d sent of a hundred\n", slow.kbs(kPieces), slow.percent(kPieces));
+        check(slow.frames > 0 && slow.kbs(kPieces) >= 28 && slow.percent(kPieces) <= 130, "online, a guest slow to write is not drowned");
+        line.takes = 99;
+        for (const int gone : {120, 400, 1200})
+        {
+            line.gap = 300;
+            line.gone = gone;
+            const Went back = overInternet(kPieces, line);
+            char what[96];
+            std::snprintf(what, sizeof(what), "online, the network gone %d s: it goes on within four seconds", gone / 60);
+            check(back.frames > 0 && back.longest <= gone + 240, what);
+        }
+    }
+
     /// The radio as it is: `rate` pieces a frame, an answer heard five frames
     /// after the piece it speaks of went, `loss` pieces in a thousand lost.
     /// What went for `pieces` of them (0: it never came).
@@ -373,6 +563,7 @@ int main()
         bytes[3] = kNetFrameFetchData;
         check(!fetchHaveRead(bytes, size, id, base, bits), "a frame of another kind is not one");
     }
+    testOnline();
     if (g_failures == 0)
         std::printf("test_airfetch: ok\n");
     return g_failures == 0 ? 0 : 1;

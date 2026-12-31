@@ -138,6 +138,9 @@ namespace hldata
     inline constexpr int kFetchPiece = 600;
     /// Pieces a FetchHave can say of past the first it lacks.
     inline constexpr int kFetchWindow = 64;
+    /// ... and, online, those a FetchHave frame can say of past these: 32 to
+    /// a word. (A version before v0.8.1 says and reads the first 64 alone.)
+    inline constexpr int kFetchMoreWords = 6;
     inline constexpr int kFetchHeadBytes = 30;
     /// Frames of the host's with no word from one who asked, before it is
     /// let go of. (It asks again, if it still wants it.)
@@ -198,7 +201,7 @@ namespace hldata
     }
 
     inline int fetchHaveWrite(std::uint8_t id, std::uint32_t base, std::uint64_t bits, std::uint8_t *bytes,
-                              int size = kNetReplyBytes)
+                              int size = kNetReplyBytes, const std::uint32_t *more = nullptr)
     {
         detail::NetOut out{bytes, bytes + size};
         out.u16(kNetMagic);
@@ -208,9 +211,13 @@ namespace hldata
         out.u32(base);
         out.u32(static_cast<std::uint32_t>(bits));
         out.u32(static_cast<std::uint32_t>(bits >> 32));
+        for (int n = 0; more != nullptr && n < kFetchMoreWords; ++n)
+            out.u32(more[n]);
         return out.ok ? static_cast<int>(out.at - bytes) : 0;
     }
-    inline bool fetchHaveRead(const std::uint8_t *bytes, int size, std::uint8_t &id, std::uint32_t &base, std::uint64_t &bits)
+    /// (`far`: whether it said more than 64, which are then in `more`.)
+    inline bool fetchHaveRead(const std::uint8_t *bytes, int size, std::uint8_t &id, std::uint32_t &base, std::uint64_t &bits,
+                              std::uint32_t *more = nullptr, bool *far = nullptr)
     {
         detail::NetIn in{bytes, bytes + size};
         if (in.u16() != kNetMagic || in.u8() != kNetVersion || in.u8() != kNetFrameFetchHave)
@@ -219,8 +226,167 @@ namespace hldata
         base = in.u32();
         bits = in.u32();
         bits |= static_cast<std::uint64_t>(in.u32()) << 32;
-        return in.ok;
+        const bool ok = in.ok;
+        if (more != nullptr && far != nullptr)
+        {
+            for (int n = 0; n < kFetchMoreWords; ++n)
+                more[n] = in.u32();
+            *far = in.ok;
+        }
+        return ok;
     }
+
+// (Where the paces' code goes: the console puts it in the DSi's memory. What
+// the rest calls of it, and what only that calls.)
+#ifndef HL_PACE_CODE
+#define HL_PACE_CODE
+#define HL_PACE_INNER
+#endif
+    /// How fast one sending goes over the Internet, where an answer takes a
+    /// twentieth of a second or most of one, and what is lost is lost at
+    /// random. It keeps when each piece on its way was sent, and so knows how
+    /// long an answer takes; a piece is taken for lost once pieces sent well
+    /// after it have come, or an answer is long overdue -- not after a fixed
+    /// time, which over a long way sent everything two or three times. And as
+    /// many are on their way as get through: more while they do, fewer when
+    /// many are lost (a guest that cannot write them as fast, a full line).
+    /// (On the local radio an answer takes a few frames, always:
+    /// NetSentLately does.) One for each of FetchHost's sendings, in the
+    /// DSi's memory: a DS sends no maps.
+    struct FetchPace
+    {
+        static constexpr int kSlots = 256;     ///< the pieces that can be on their way
+        static constexpr int kReorder = 8;     ///< come after it, it is lost and not only late
+        static constexpr int kFlyingLeast = 16, kFlyingFirst = 32;
+        static constexpr int kWaitLeast = 12, kWaitMost = 180; ///< blanks for an answer to be overdue
+
+        std::uint8_t id = 0;        ///< the sending it is of (0: none)
+        std::uint32_t base = 0;     ///< the first piece somebody lacks
+        std::uint32_t order[kSlots] = {}; ///< the how-manieth sending each was (by the piece's last eight bits)
+        std::uint16_t at[kSlots] = {};    ///< ... and when
+        std::uint8_t times[kSlots] = {};  ///< ... and how often: 0, not yet
+        bool flying[kSlots] = {};
+        std::uint32_t orders = 0, latest = 0; ///< sent; and the last known to have come
+        int inFlight = 0, most = kFlyingFirst;
+        int answer8 = 0, vary4 = 0; ///< an answer's time and how it varies, in eighths and quarters of a blank (0: not known)
+        std::uint32_t roundAt = 0;
+        int roundCame = 0, roundLost = 0;
+        std::uint32_t resent = 0; ///< in all (for the log)
+        std::uint32_t more[kNetPlayers][kFetchMoreWords] = {};
+        std::uint32_t moreAt[kNetPlayers] = {}; ///< the first it lacked as it said that
+        bool far[kNetPlayers] = {};             ///< says more than 64
+
+        HL_PACE_INNER void begin(std::uint8_t of)
+        {
+            *this = FetchPace();
+            id = of;
+        }
+        /// Blanks after which an answer is overdue.
+        HL_PACE_INNER int wait() const
+        {
+            const int blanks = answer8 == 0 ? 60 : (answer8 >> 3) + vary4 + 2;
+            return blanks < kWaitLeast ? kWaitLeast : blanks > kWaitMost ? kWaitMost : blanks;
+        }
+        HL_PACE_INNER void went(std::uint32_t index, std::uint32_t now)
+        {
+            const std::uint32_t slot = index % kSlots;
+            order[slot] = ++orders;
+            at[slot] = static_cast<std::uint16_t>(now);
+            resent += times[slot] != 0 ? 1 : 0;
+            times[slot] = static_cast<std::uint8_t>(times[slot] < 255 ? times[slot] + 1 : 255);
+            flying[slot] = true;
+            ++inFlight;
+        }
+        /// Everybody who wants piece `index` has it.
+        HL_PACE_INNER void came(std::uint32_t index, std::uint32_t now)
+        {
+            const std::uint32_t slot = index % kSlots;
+            if (times[slot] == 0)
+                return; // (had before it was sent: copied from the card's own)
+            if (flying[slot])
+            {
+                flying[slot] = false;
+                --inFlight;
+                ++roundCame;
+            }
+            if (order[slot] > latest)
+                latest = order[slot];
+            // (Sent twice, there is no knowing which has come.)
+            if (times[slot] == 1)
+            {
+                const int took = static_cast<std::uint16_t>(static_cast<std::uint16_t>(now) - at[slot]);
+                if (answer8 == 0)
+                {
+                    answer8 = took * 8 + 1;
+                    vary4 = took * 2;
+                }
+                else
+                {
+                    const int off = took - (answer8 >> 3);
+                    answer8 += off;
+                    answer8 = answer8 < 1 ? 1 : answer8;
+                    vary4 += (off < 0 ? -off : off) - (vary4 >> 2);
+                }
+                times[slot] = 2; // (counted once)
+            }
+        }
+        /// Once a frame: what is lost, and, each answer's time, how many may
+        /// be on their way.
+        HL_PACE_INNER void frame(std::uint32_t now, std::uint32_t pieces)
+        {
+            const int overdue = wait();
+            for (std::uint32_t n = 0; n < static_cast<std::uint32_t>(kSlots) && base + n < pieces; ++n)
+            {
+                const std::uint32_t slot = (base + n) % kSlots;
+                if (!flying[slot])
+                    continue;
+                const int out = static_cast<std::uint16_t>(static_cast<std::uint16_t>(now) - at[slot]);
+                if (order[slot] + kReorder > latest && out <= overdue)
+                    continue;
+                flying[slot] = false;
+                --inFlight;
+                ++roundLost;
+            }
+            const int round = answer8 == 0 ? 60 : (answer8 >> 3) + 1;
+            if (static_cast<std::int32_t>(now - roundAt) < round)
+                return;
+            // (One in eight lost is a poor line, not a full one: only more
+            // than that is slowed down for.)
+            if (roundLost * 8 > roundCame + roundLost)
+                most = most * 3 / 4 < kFlyingLeast ? kFlyingLeast : most * 3 / 4;
+            else if (roundCame != 0 && inFlight * 4 >= most * 3)
+                most = most + most / 8 + 1 > kSlots ? kSlots : most + most / 8 + 1;
+            roundAt = now;
+            roundCame = roundLost = 0;
+        }
+        /// The first piece anybody lacks is `first` now.
+        HL_PACE_INNER void moveTo(std::uint32_t first, std::uint32_t now)
+        {
+            for (int n = 0; base < first; ++base, ++n)
+            {
+                if (n >= kSlots)
+                {
+                    // (Further than what was on its way: one who came back
+                    // with most of it.)
+                    base = first;
+                    return;
+                }
+                came(base, now);
+                times[base % kSlots] = 0;
+            }
+            if (first < base)
+            {
+                // (Another begins at the start: nothing is on its way there.)
+                for (int n = 0; n < kSlots; ++n)
+                {
+                    times[n] = 0;
+                    flying[n] = false;
+                }
+                inFlight = 0;
+                base = first;
+            }
+        }
+    };
 
     /// The host's side: who wants what. It finds what is asked for, and reads
     /// the pieces this names.
@@ -305,6 +471,8 @@ namespace hldata
             }
         }
         void stop() { *this = FetchHost(); }
+        /// Sending `k` cannot go on (it cannot be read): let go of.
+        void drop(int k) { sending[k] = Sending(); }
 
         /// `who`'s word of sending `id`: the first it lacks, what it has past
         /// that. (Its first past the end: it has it all.)
@@ -357,6 +525,47 @@ namespace hldata
                         w = Want();
                 }
                 settle(s);
+            }
+        }
+        /// ... its paces', once a frame of the host's.
+        HL_PACE_CODE void pace(FetchPace *paces, std::uint32_t now)
+        {
+            for (int k = 0; k < kSending; ++k)
+            {
+                if (!sending[k].on)
+                    continue;
+                if (paces[k].id != sending[k].head.id)
+                    paces[k].begin(sending[k].head.id);
+                paces[k].frame(now, static_cast<std::uint32_t>(sending[k].pieces));
+            }
+        }
+        /// ... and what `who` said just now (after have()): `more`, the pieces
+        /// past the first 64 it said of; null if it said none (an event has no
+        /// room for them: what it said of them before stands).
+        HL_PACE_CODE void paceHave(FetchPace *paces, int who, std::uint8_t id, std::uint32_t base, const std::uint32_t *more, std::uint32_t now)
+        {
+            if (who < 1 || who >= kPlayers)
+                return;
+            for (int k = 0; k < kSending; ++k)
+            {
+                Sending &s = sending[k];
+                FetchPace &pace = paces[k];
+                if (!s.on || s.head.id != id || pace.id != id || !s.wants[who].on || s.wants[who].base != base)
+                    continue;
+                if (more != nullptr)
+                {
+                    pace.far[who] = true;
+                    pace.moreAt[who] = base;
+                    for (int n = 0; n < kFetchMoreWords; ++n)
+                        pace.more[who][n] = more[n];
+                }
+                pace.moveTo(first(s), now);
+                for (std::uint32_t n = 0; n < static_cast<std::uint32_t>(FetchPace::kSlots); ++n)
+                {
+                    const std::uint32_t at = pace.base + n;
+                    if (at < static_cast<std::uint32_t>(s.pieces) && pace.flying[at % FetchPace::kSlots] && !wanted(s, pace, at))
+                        pace.came(at, now);
+                }
             }
         }
         /// What should be begun next, if a place is free, in turn by player:
@@ -421,12 +630,14 @@ namespace hldata
         }
         /// The next piece anyone lacks, from either sending in turn. False:
         /// nothing to send.
-        bool next(Sending *&out, std::uint32_t &index)
+        /// (`paces`: one for each sending, at `now`'s blank: over the Internet.)
+        bool next(Sending *&out, std::uint32_t &index, FetchPace *paces = nullptr, std::uint32_t now = 0)
         {
             for (int n = 0; n < kSending; ++n)
             {
-                Sending &s = sending[(turn_ + n) % kSending];
-                if (!s.on || !pick(s, index))
+                const int k = (turn_ + n) % kSending;
+                Sending &s = sending[k];
+                if (!s.on || !(paces != nullptr ? pickPaced(s, paces[k], now, index) : pick(s, index)))
                     continue;
                 turn_ = (turn_ + n + 1) % kSending;
                 out = &s;
@@ -454,6 +665,56 @@ namespace hldata
                 return true;
             const std::uint32_t past = index - w.base - 1;
             return past < kFetchWindow && !((w.have >> past) & 1);
+        }
+        HL_PACE_INNER static std::uint32_t first(const Sending &s)
+        {
+            std::uint32_t from = static_cast<std::uint32_t>(s.pieces);
+            for (const Want &w : s.wants)
+            {
+                if (w.on && w.base < from)
+                    from = w.base;
+            }
+            return from;
+        }
+        /// Whether anybody lacks it, as far as they have said. (Past what one
+        /// can say of, it is not sent: it would not be known to have come.)
+        HL_PACE_INNER static bool wanted(const Sending &s, const FetchPace &pace, std::uint32_t index)
+        {
+            for (int p = 1; p < kPlayers; ++p)
+            {
+                const Want &w = s.wants[p];
+                if (lacks(w, index))
+                    return true;
+                if (!w.on || !pace.far[p] || index <= w.base + kFetchWindow)
+                    continue;
+                // (Begun again since: what it said was of further on.)
+                if (index <= pace.moreAt[p] + kFetchWindow)
+                    continue;
+                const std::uint32_t past = index - pace.moreAt[p] - 1 - kFetchWindow;
+                if (past < 32u * kFetchMoreWords && !((pace.more[p][past >> 5] >> (past & 31)) & 1))
+                    return true;
+            }
+            return false;
+        }
+        HL_PACE_CODE static bool pickPaced(Sending &s, FetchPace &pace, std::uint32_t now, std::uint32_t &index)
+        {
+            if (pace.id != s.head.id)
+                pace.begin(s.head.id);
+            pace.moveTo(first(s), now);
+            if (pace.inFlight >= pace.most)
+                return false;
+            for (std::uint32_t n = 0; n < static_cast<std::uint32_t>(FetchPace::kSlots); ++n)
+            {
+                const std::uint32_t at = pace.base + n;
+                if (at >= static_cast<std::uint32_t>(s.pieces))
+                    return false;
+                if (pace.flying[at % FetchPace::kSlots] || !wanted(s, pace, at))
+                    continue;
+                pace.went(at, now);
+                index = at;
+                return true;
+            }
+            return false;
         }
         /// The lowest someone lacks, that has not only just gone. (Up to the
         /// window past the first any lacks: what is past that is wanted by
