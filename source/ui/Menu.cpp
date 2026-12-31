@@ -908,6 +908,12 @@ namespace hlrt
 #ifndef HLDS_CHILD
         // (What was said, and whether it is still shown.)
         sum = sum * 131u + netGame.chatStamp() * 2u + (isDSiMode() && chatRecent() ? 1u : 0u);
+        // (How the relay is, online: said in the lobby.)
+        if (netGame.online())
+        {
+            int ms = 0, lost = 0;
+            sum = sum * 5u + static_cast<unsigned>(netrelay::link(ms, lost)) + (netGame.linked() ? 0u : 131u);
+        }
 #endif
 #if HLDS_WITH(DECAY)
         sum = sum * 131u + netGame.missionStamp() + match.rules.flags * 7u;
@@ -1025,6 +1031,21 @@ namespace hlrt
         void drawVersion(Canvas &canvas);
 #ifndef HLDS_CHILD
         bool dataWarning(char *line, std::size_t size);
+
+        /// JOIN while it looks: online, what the relay says -- or does not.
+        ui::TextRef lookingText()
+        {
+            if (!netGame.online() || foundCount > 0)
+                return ui::txt::front::Looking;
+            int ms = 0, lost = 0;
+            switch (netrelay::link(ms, lost))
+            {
+            case netrelay::Link::Good: return ui::txt::host::NoOpenGames;
+            case netrelay::Link::NoAnswer: return ui::txt::host::RelaySilent;
+            case netrelay::Link::NoWifi: return ui::txt::host::WifiLost;
+            default: return ui::txt::front::Looking;
+            }
+        }
 #endif
     }
 
@@ -1109,7 +1130,7 @@ namespace hlrt
 #ifndef HLDS_CHILD
                             netGame.phase() == NetGame::Phase::Joining
                                 ? (netGame.online() ? uiText(host::AskingHost) : uiText(front::Joining))
-                                : uiText(front::Looking),
+                                : uiText(lookingText()),
 #else
                             uiText(netGame.phase() == NetGame::Phase::Joining ? front::Joining : front::Looking),
 #endif
@@ -3374,6 +3395,26 @@ namespace hlrt
             {
                 drawLobbyChat(canvas, small, x, y, g.line, kLast, kWidth);
                 return;
+            }
+#endif
+#ifndef HLDS_CHILD
+            // (Online: whether there is a relay to be seen through.)
+            if (!chosen && netGame.online())
+            {
+                int ms = 0, lost = 0;
+                const netrelay::Link link = netrelay::link(ms, lost);
+                const bool silent = link == netrelay::Link::NoAnswer, noWifi = link == netrelay::Link::NoWifi;
+                const bool alone = link == netrelay::Link::Good && onPage(Page::NetHost) && chapter == kHostPlayers &&
+                                   !netGame.linked() && sheetAsking_ == 0;
+                if (silent || noWifi || alone)
+                {
+                    drawWrapped(canvas, small, x, y, g.line, 0, kLast,
+                                uiText(noWifi   ? ui::txt::host::HostWifiLost
+                                       : silent ? ui::txt::host::HostSilent
+                                                : ui::txt::host::ListedAlone),
+                                inkFor(small, alone ? kUiGrey : kUiWhite), kWidth);
+                    return;
+                }
             }
 #endif
             if (sheetAsking_ == kAskAlone)

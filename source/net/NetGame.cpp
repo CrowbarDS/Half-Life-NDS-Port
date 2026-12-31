@@ -33,6 +33,7 @@
 #include "ui/UiText.hpp"
 #include "render/Camera.hpp"
 #include "net/NetLink.hpp"
+#include "net/NetLog.hpp"
 #include "net/NetRelay.hpp"
 #include "net/OnlineDll.hpp"
 #include "net/DlHost.hpp"
@@ -130,6 +131,16 @@ namespace hlrt
         TWL_BSS MapReadBlock mapReadBlocks[hldata::FetchHost::kSending];
         /// How fast each sending goes, online.
         TWL_BSS hldata::FetchPace fetchPaces[hldata::FetchHost::kSending];
+        /// ... since when, and the pieces sent of it (NetLog.hpp).
+        struct FetchTally
+        {
+            std::uint32_t began, pieces;
+        };
+        TWL_BSS FetchTally fetchTallies[hldata::FetchHost::kSending];
+        /// Pieces sent in all, for how fast they go (radioLine).
+        std::uint32_t fetchPiecesSent;
+        /// Going online: since when (0: not on the way).
+        std::uint32_t connectSince;
         // (What the lobby says of the host's map: the DSi's memory too.)
         TWL_DATA const char kMapText[] = "%s";
         TWL_DATA const char kMapNoRoom[] = "There is not enough room on the card for the host's map.";
@@ -416,6 +427,7 @@ namespace hlrt
     void NetGame::connectBegin()
     {
         netrelay::connectBegin();
+        connectSince = Global::vblanks() | 1;
         // A DS with the online library loaded (it stays until the game is
         // turned off): no map it then has not the heap for -- the library
         // and its IP stack's own, about as much again (OnlineDll.cpp) --
@@ -440,6 +452,17 @@ namespace hlrt
         using netrelay::Connect;
         const Connect phase = netrelay::connectStep();
         step = netrelay::connectText();
+        if (connectSince != 0 && (phase == Connect::Ready || phase == Connect::Failed))
+        {
+            if (phase == Connect::Ready)
+                netlog::note(netlog::What::Online, (Global::vblanks() - connectSince) / 60);
+            else
+            {
+                netlog::note(netlog::What::Failed, static_cast<std::uint32_t>(netrelay::failStage()));
+                netlog::save();
+            }
+            connectSince = 0;
+        }
         return phase == Connect::Ready ? 1 : (phase == Connect::Failed || phase == Connect::Off ? -1 : 0);
     }
 
@@ -531,6 +554,7 @@ namespace hlrt
             return false;
         }
         hostBegun(name);
+        netlog::note(netlog::What::Hosting);
         return true;
     }
 
@@ -565,6 +589,7 @@ namespace hlrt
         phase_ = Phase::Scanning;
         ended_ = "";
         startPending_ = false;
+        netlog::note(netlog::What::Looking);
         return true;
     }
 
@@ -581,6 +606,10 @@ namespace hlrt
     {
         int count = 0;
         const int all = phase_ == Phase::Scanning ? netlink::found() : 0;
+#ifndef HLDS_CHILD
+        if (phase_ == Phase::Scanning && online())
+            netlog::watch();
+#endif
         for (int i = 0; i < all && count < most; ++i)
         {
             Found &one = out[count];
@@ -951,6 +980,10 @@ namespace hlrt
                     return;
                 }
                 takingAskedAt_ = now;
+#ifndef HLDS_CHILD
+                if (taking_.from == FetchFrom::MapCard)
+                    netlog::note(netlog::What::MapStops, mapBuild_.come() / 1024);
+#endif
                 netSay(match_, netEvent(NetEventType::Fetch, static_cast<int>(taking_.from),
                                         static_cast<std::int16_t>(taking_.what & 0xFFFF),
                                         static_cast<std::int16_t>(taking_.what >> 16)));
@@ -1196,6 +1229,8 @@ namespace hlrt
                 fetchBadAt_[k] = 0;
             if (!fetch_.sending[k].on && fetchFile_[k] != nullptr)
             {
+                netlog::note(netlog::What::MapSent, fetchTallies[k].pieces * kFetchPiece / 1024,
+                             (now - fetchTallies[k].began) / 60, paces != nullptr ? fetchPaces[k].resent : 0);
                 std::fclose(fetchFile_[k]);
                 fetchFile_[k] = nullptr;
             }
@@ -1279,6 +1314,7 @@ namespace hlrt
                     fetchBadAt_[k] = now != 0 ? now : 1;
                 else if (now - fetchBadAt_[k] >= kFetchBadVblanks)
                 {
+                    netlog::note(netlog::What::CardBad, at / 1024);
                     netSay(match_, netEvent(NetEventType::FetchNone, static_cast<int>(head.from),
                                             static_cast<std::int16_t>(head.what & 0xFFFF),
                                             static_cast<std::int16_t>(head.what >> 16)));
@@ -1294,6 +1330,9 @@ namespace hlrt
                 netlink::send(bytes, size);
                 ++sent_;
                 ++sent;
+                ++fetchPiecesSent;
+                if (fetchFile_[k] != nullptr)
+                    ++fetchTallies[k].pieces;
             }
         }
         return sent;
@@ -1398,6 +1437,8 @@ namespace hlrt
                 fetchFile_[k] = file;
                 file = nullptr;
                 mapReadBlocks[k].valid = false;
+                fetchTallies[k] = {Global::vblanks(), 0};
+                netlog::note(netlog::What::MapSends, bytes / 1024);
                 if (head != nullptr)
                     mapCardHead(head, reinterpret_cast<std::uint8_t *>(fetchName_[k]));
             }
@@ -1777,6 +1818,7 @@ namespace hlrt
                     fetchAsk(FetchFrom::MapCard, mapHash_);
                     mapStage_ = MapStage::Getting;
                     mapGotAt_ = Global::vblanks();
+                    netlog::note(netlog::What::MapComes, mapBuild_.toCome() / 1024);
                 }
             }
         }
@@ -1896,6 +1938,7 @@ namespace hlrt
             return;
         fetchSayHave();
         takingOn_ = false;
+        netlog::note(netlog::What::MapCame, mapBuild_.come() / 1024, (Global::vblanks() - mapGotAt_) / 60, mapBuild_.writingMs());
         mapCheck();
     }
 
@@ -2118,6 +2161,7 @@ namespace hlrt
         phase_ = Phase::Joining;
         lostFrames_ = 0;
         joinFrames_ = 0;
+        netlog::note(netlog::What::Joining);
         return true;
     }
 
@@ -2194,6 +2238,10 @@ namespace hlrt
 #ifdef HLDS_CHILD
         demoSlots_[0] = demoSlots_[1] = demoSlots_[2] = 0;
 #endif
+#endif
+#ifndef HLDS_CHILD
+        netlog::note(netlog::What::Left);
+        netlog::save();
 #endif
     }
 
@@ -2711,6 +2759,10 @@ namespace hlrt
         forgetGuest();
         silentSince_ = silentLooked_ = Global::vblanks();
         ended_ = why;
+#ifndef HLDS_CHILD
+        netlog::note(netlog::What::Ended, 0, 0, 0, why);
+        netlog::save();
+#endif
     }
 
 #ifndef HLDS_CHILD
@@ -3088,6 +3140,29 @@ namespace hlrt
 
     void NetGame::radioLine(char *line, int room)
     {
+        // (Online there is no such radio to count: how long the way is, what
+        // is lost on it, and how much goes.)
+        if (online())
+        {
+            static std::uint32_t since = 0, sentWas = 0, rate = 0;
+            const std::uint32_t now = Global::vblanks();
+            if (now - since >= 60)
+            {
+                rate = now - since < 180 ? (fetchPiecesSent - sentWas) * kFetchPiece * 60 / (now - since) / 1024 : 0;
+                sentWas = fetchPiecesSent;
+                since = now;
+            }
+            int ms = 0, lost = 0;
+            const netrelay::Link link = netrelay::link(ms, lost);
+            if (link == netrelay::Link::NoWifi)
+                std::snprintf(line, static_cast<std::size_t>(room), "The Wi-Fi was lost: joining it again.");
+            else if (link == netrelay::Link::NoAnswer)
+                std::snprintf(line, static_cast<std::size_t>(room), "The relay is not answering.");
+            else
+                std::snprintf(line, static_cast<std::size_t>(room), "%lu KB/s, round trip %d ms, %d%% lost",
+                              static_cast<unsigned long>(rate), ms, lost);
+            return;
+        }
         // (Counted once a second; the counts wrap.)
         static netlink::DlCounts was;
         static unsigned refusedWas = 0;
@@ -3389,6 +3464,7 @@ namespace hlrt
         missionBegun(resumes);
 #endif
         phase_ = Phase::Playing;
+        netlog::note(netlog::What::Playing);
 #ifndef HLDS_CHILD
         if (isHost())
         {
@@ -3501,6 +3577,7 @@ namespace hlrt
         // relay stopping): back to the menu, saying why.
         if (online())
         {
+            netlog::watch();
             if (const char *why = netrelay::letGo())
             {
                 lost(why);
@@ -3514,6 +3591,7 @@ namespace hlrt
             {
                 phase_ = Phase::Lobby;
                 lostFrames_ = 0;
+                netlog::note(netlog::What::InLobby);
             }
             else if (netlink::refused())
             {

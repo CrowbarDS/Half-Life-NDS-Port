@@ -2168,6 +2168,13 @@ Milestone 11, "levels of detail".
       keep a silent player's place a little longer than that
       (`kNetQuietRejoin`). SEARCH FOR PLAYERS, during a game played alone,
       does none of this: it goes online again in its own time.
+    - **What the menus say of it** comes from `netrelay::link`: JOIN tells
+      no open games from a relay that does not answer and from a Wi-Fi that
+      was lost, and a host's lobby says whether the others can see it. On a
+      DSi the same goes in a log (`source/net/NetLog.cpp`), with each half
+      minute's round trip and loss and each map's speed. It is written to
+      the card's `data/online.log` as online play is left, never in play,
+      and holds no player's name and no network's.
     - An online lobby offers nothing by Download Play: no guests, no SEND
       GAME. Not yet: nothing checks who a console is.
   - **The host's map, sent** (`source/net/MapShare.cpp`), on the radio and

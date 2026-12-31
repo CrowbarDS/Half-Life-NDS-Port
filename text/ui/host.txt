@@ -90,6 +90,13 @@ TitleConnecting = CONNECTING
 TitleServing = SERVING THE DEMO
 # JOIN, online.
 AskingHost = Asking the host...
+NoOpenGames = No open games now
+RelaySilent = The relay isn't answering
+WifiLost = Wi-Fi lost: joining it again
+# HOST and the lobby, online: whether the others can see it.
+ListedAlone = Others see this game under ONLINE, JOIN. START when everyone is in.
+HostSilent = The relay isn't answering: others can't see this game for now.
+HostWifiLost = The Wi-Fi was lost: joining it again. The places here are kept for a minute.
 # ONLINE, under its rows.
 OnlineRelay = Through the relay in server.ini,
 OnlineWifi = on the console's saved Wi-Fi.
