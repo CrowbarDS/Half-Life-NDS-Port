@@ -221,6 +221,7 @@ jobs:
           MSYS2_ARG_CONV_EXCL='*' "$iscc" /Q "/DSource=$(cygpath -aw "$out")" /DArch=${{ matrix.arch }} "/DVersion=$version" \
             "/DOut=$(cygpath -aw dist)" "$(cygpath -aw tools/package/windows/hlds-convert.iss)"
           sh tools/package/windows/check-setup.sh "$PWD/dist/hlds-convert-windows-${{ matrix.arch }}-setup.exe" "$version"
+          sh tools/package/windows/scan.sh "$PWD/dist/hlds-convert-windows-${{ matrix.arch }}-setup.exe" "$PWD/$out"
           rm -rf "$out"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -398,6 +399,7 @@ jobs:
           MSYS2_ARG_CONV_EXCL='*' "$iscc" /Q "/DSource=$(cygpath -aw "$out")" /DArch=x86 "/DVersion=$version" \
             "/DOut=$(cygpath -aw dist)" "$(cygpath -aw tools/package/windows/hlds-convert.iss)"
           sh tools/package/windows/check-setup.sh "$PWD/dist/hlds-convert-windows-x86-setup.exe" "$version"
+          sh tools/package/windows/scan.sh "$PWD/dist/hlds-convert-windows-x86-setup.exe" "$PWD/$out"
           rm -rf "$out"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
