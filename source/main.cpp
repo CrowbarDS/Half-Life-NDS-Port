@@ -40,6 +40,7 @@
 #include "data/TextureCache.hpp"
 #include "data/TextureStream.hpp"
 #include "data/VramWriter.hpp"
+#include "platform/HomePause.hpp"
 #include "platform/NwCode.hpp"
 #include "platform/NwSlots.hpp"
 #include "platform/Rumble.hpp"
@@ -3348,6 +3349,9 @@ int main(int argc, char *argv[])
                 hlrt::hudDraw.menuFrame();
             hlrt::input.poll(false);
             leaveIfAsked();
+#ifndef HLDS_CHILD
+            hlrt::homepause::frame();
+#endif
             if (lidWantsSleep())
                 sleepUntilLidOpens();
 #if !defined(HLDS_CHILD) && HLDS_WITH(NET)
@@ -3801,6 +3805,9 @@ int main(int argc, char *argv[])
         hlrt::room::frameTick();
 #endif
         leaveIfAsked();
+#ifndef HLDS_CHILD
+        hlrt::homepause::frame();
+#endif
         // The lid shut: on its own, the game paused as START pauses it, and
         // the console asleep until it opens.
         if (lidWantsSleep())

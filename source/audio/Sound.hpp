@@ -120,6 +120,9 @@ namespace hlrt
         /// game's own (or none). Enhanced that the DSP cannot give falls
         /// back to the game's own.
         void applySoundMode();
+        /// The speakers and the DSP lent to a home menu (HomePause.hpp), as
+        /// the console leaves them; and taken back, as the settings say.
+        void lend(bool lent);
         /// While the card is written (a save): on a DSi the ARM7 does the
         /// writing, and is held up by it -- so the sound plays straight from
         /// its channels, without the pipeline (no room, no music) until it
@@ -436,6 +439,7 @@ namespace hlrt
         std::int32_t logicMarksWas_ = 0, logicLinksWas_ = 0;
         int room_ = 0; ///< the room the ARM7 was last told
         int held_ = 0; ///< holdPipeline's count
+        bool lent_ = false; ///< lend()
         int dsiHz_ = 0; ///< the DSi's speakers' rate, in kHz (0: not yet set)
         void sendMode();
         hldata::Mixer mixer_;

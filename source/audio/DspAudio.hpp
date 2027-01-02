@@ -103,6 +103,7 @@ namespace hlrt
         // (The DSi's alone, in its memory: DspAudio.cpp.)
         bool startDsi();
         bool load();
+        void powerOff();
         void roomDsi(int room);
         void frameDsi();
         bool command(std::uint16_t cmd, std::uint16_t a1, std::uint16_t a2, std::uint16_t &answer);

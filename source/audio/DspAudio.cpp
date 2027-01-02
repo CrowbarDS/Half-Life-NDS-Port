@@ -202,11 +202,21 @@ namespace hlrt
         if (started_)
             feedStop();
         if (up_)
-            dspPowerOff();
+            powerOff();
         up_ = false;
         started_ = false;
         room_ = -1;
         arm7Audio.setDsiRatio(8);
+    }
+
+    // (Its two slots the ARM9's again, as the console starts with them: a home
+    // menu takes the DSP for its own sound only where it finds it so,
+    // HomePause.hpp.)
+    HL_TWL_CODE void DspAudio::powerOff()
+    {
+        dspPowerOff();
+        std::uint32_t *code, *data;
+        nw::dspSlotsToArm9(code, data);
     }
 
     bool DspAudio::start()
@@ -265,13 +275,15 @@ namespace hlrt
             !command(HL_DSP_CMD_INFO, HL_DSP_INFO_ROOM, 0, roomAt_) ||
             !command(HL_DSP_CMD_INFO, HL_DSP_INFO_SEND_WRITE, 0, sendWriteAt_))
         {
-            dspPowerOff();
+            powerOff();
             return false;
         }
-        // Its rate, for the log: the ticks it counts over a tenth of a
-        // second -- the speakers' port's pairs, two for each of their
+        // Its rate, for the log (once: started again, it is the same): the
+        // ticks it counts over a tenth of a second -- the speakers' port's
+        // pairs, two for each of their
         // samples (hl_dsp_proto.h): 65,456 a second, at this point at the
         // speakers' 32,728 Hz.
+        if (tickRate_ == 0)
         {
             std::uint16_t ignored = 0;
             const std::uint64_t from = systemCounterGetTicks();

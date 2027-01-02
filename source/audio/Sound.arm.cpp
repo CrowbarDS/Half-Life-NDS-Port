@@ -716,7 +716,7 @@ namespace hlrt
         // (Sent the game, the speakers stay at their one rate: dsiSpeakers.)
         const std::uint8_t quality = kQualityStandard;
 #else
-        const std::uint8_t quality = extended_ ? kQualityHigh : settings.soundQuality;
+        const std::uint8_t quality = extended_ ? kQualityHigh : lent_ ? kQualityStandard : settings.soundQuality;
 #endif
         // A DSi's speakers fed at the pipeline's rate: 47.6 kHz at the high
         // quality (and for the DSP, which is made for it), else 32.7.
@@ -744,12 +744,28 @@ namespace hlrt
     void Sound::applySoundMode()
     {
         const bool wantDsp = settings.roomEffects == kRoomEnhanced && DspAudio::available();
+        // (Lent for a moment: the settings are applied when it is back.)
+        if (lent_)
+            return;
         if (wantDsp != extended_)
             setDsp(wantDsp);
         else
             sendMode();
         if (settings.roomEffects == kRoomEnhanced && !extended_)
             settings.roomEffects = kRoomClassic; // (the DSP would not)
+    }
+
+    void Sound::lend(bool lent)
+    {
+        if (lent == lent_ || !up_)
+            return;
+        lent_ = lent;
+        if (!lent)
+            applySoundMode();
+        else if (extended_)
+            setDsp(false);
+        else
+            sendMode();
     }
 
     void Sound::unload()

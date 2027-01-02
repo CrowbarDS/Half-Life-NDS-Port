@@ -667,6 +667,19 @@ Milestone 11, "levels of detail".
   rooms then), said in `perf.txt`.
   melonDS (1.1) is no judge of it: it runs the DSP only when the game
   touches one of its registers.
+- **A home menu over the game** (Porchlight, on a DSi: POWER tapped) stops
+  both processors where they are and plays its own sounds through the DSP,
+  which it borrows only as the console leaves it: the speakers at 32.7 kHz
+  and all theirs the ordinary channels', the DSP off, its memory the ARM9's
+  and the memory's windows as the ROM's header sets them. Quality high,
+  enhanced rooms or another window each leave it silent. So
+  `source/platform/HomePause.cpp` keeps a block the menu's loader finds by
+  its tag (`HOME-PAUSE-ASKED`): the loader sets a word there when it is
+  about to stop the game, the game puts its rate and its DSP away
+  (`Sound::lend`) and sets another, and both are back once the loader clears
+  its own. A loader that does not know the block never writes there:
+  the menu then has sound over the default settings only. The Download Play
+  child has no such block, nor such a menu.
 - More to fight: alien slaves zap from a distance and claw up close,
   bullsquids spit, bite and whip, houndeyes run up and let off a blast. Hand
   grenades bounce, and burst after three seconds. Bolts, spit and blasts are

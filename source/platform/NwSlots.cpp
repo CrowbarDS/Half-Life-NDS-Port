@@ -11,10 +11,11 @@ namespace hlrt::nw
     {
         // The windows the ROM's header gives (MBK7 07C03740, MBK8
         // 07403700): C at 0x03700000, B after it, each 256 KB with its
-        // eight slots in order.
+        // eight slots in order. (B's ends at 0x037C0000, twice its size: set
+        // otherwise, a home menu takes the DSP's memory for in use and has no
+        // sound, HomePause.hpp.)
         constexpr std::uint32_t kWindowC = 0x03700000;
         constexpr std::uint32_t kWindowB = 0x03740000;
-        constexpr std::uint32_t kWindowSize = 256 * 1024;
         constexpr std::uint32_t kSlotSize = NWRAM_BC_SLOT_SIZE;
 
         // (In the card's game a DS reads this too, through taken(): in its
@@ -40,8 +41,8 @@ namespace hlrt::nw
 
         HL_TWL_CODE void setWindows()
         {
-            nwramSetBlockMapping(NWRAM_BLOCK_C, kWindowC, kWindowSize, NWRAM_BLOCK_IMAGE_SIZE_256K);
-            nwramSetBlockMapping(NWRAM_BLOCK_B, kWindowB, kWindowSize, NWRAM_BLOCK_IMAGE_SIZE_256K);
+            REG_MBK8 = 0x07403700;
+            REG_MBK7 = 0x07C03740;
         }
 
         /// MPU region 3's write buffer on. (ARM: the coprocessor is not to
