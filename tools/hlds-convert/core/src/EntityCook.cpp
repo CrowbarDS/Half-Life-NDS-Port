@@ -5373,11 +5373,8 @@ namespace hlds
                     record.waitMs = std::clamp(millis(numberKey(entity, "reset_delay", 2.5)) / kEyeScanBlinkMs, 1, 200);
                     record.extra[2] = spawnflags & 1;
                 }
-                // (The disc's stands on its place; the PC mod's is round it.)
-                if (activeEdition == kEditionPs2)
-                    modelBox(record, 13, 28, 72);
-                else
-                    modelBox(record, 13, -15, 22);
+                // (Over its place, in the PC mod as on the disc.)
+                modelBox(record, 13, 28, 72);
             }
             else if (activeGame == kGameDecay && cls == "_modeltrain")
             {

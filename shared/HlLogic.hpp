@@ -9041,6 +9041,15 @@ namespace hldata
                     mins[a] = fxFromInt(record.mins[a]);
                     maxs[a] = fxFromInt(record.maxs[a]);
                 }
+                // (An eye scanner of the PC's Decay, in a map converted up to
+                // v0.8.1: 15 under its place to 22 over it, where what is
+                // seen is 28 to 72 over it.)
+                if (record.kind == static_cast<std::uint8_t>(LogicKind::EyeScanner) &&
+                    record.maxs[2] - record.mins[2] < 40)
+                {
+                    mins[2] += fxFromInt(43);
+                    maxs[2] += fxFromInt(50);
+                }
                 return record.maxs[2] > record.mins[2];
 #else
                 return false;

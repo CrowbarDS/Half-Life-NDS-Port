@@ -15,6 +15,7 @@
 #include <set>
 #include <string>
 
+#include "HlAimMarks.hpp"
 #include "TestBspBuilder.hpp"
 #include "TestGame.hpp"
 #include "HlDrawPlan.hpp"
@@ -624,6 +625,27 @@ namespace
             return;
         const auto at = [](const ActorState &actor, int z) { return actor.pos[2] == fxFromInt(z); };
         check(at(*arm, 40) && at(*tank, 40) && at(*hev, 40) && at(*lid, 40), "units: they hang where the map has them");
+        // What USE is marked round is what is seen: 48 up from a charger's
+        // place, 28 to 72 over an eye scanner's.
+        const auto marked = [&g](int record, int low, int high)
+        {
+            UseMark mark;
+            mark.record = static_cast<std::int16_t>(record);
+            fx mins[3], maxs[3];
+            return useMarkBox(g.logic, mark, mins, maxs) && mins[2] == fxFromInt(low) && maxs[2] == fxFromInt(high);
+        };
+        check(marked(health, 40, 88) && marked(suit, 40, 88), "units: a charger's brackets are round all of it");
+        check(marked(eye, 68, 112), "units: ... and an eye scanner's round its plate");
+        {
+            // (The PC's maps of v0.8.1 and before had it by the floor.)
+            std::vector<LogicRecord> old(g.logic.records, g.logic.records + g.logic.recordCount);
+            old[eye].mins[2] = 40 - 15;
+            old[eye].maxs[2] = 40 + 22;
+            const LogicRecord *const now = g.logic.records;
+            g.logic.records = old.data();
+            check(marked(eye, 68, 112), "units: ... in a map converted before, too");
+            g.logic.records = now;
+        }
         int hung = 0, seen = 0;
         for (int i = 0; i < g.actors.count; ++i)
         {

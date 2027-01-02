@@ -3474,7 +3474,9 @@ are models of their own, seen through. The classic pack has Half-Life's still
 chargers for these and plainer eye scanners, so all six models are always the
 mod's own. A unit is ranked with what there is to pick up (`poseIsUnit`): in a
 full frame it is drawn more simply, never left out. It had the rank of a body,
-and a crowd could take it off its wall.
+and a crowd could take it off its wall. An eye scanner's plate is 28 to 72 over
+its place, and so is its box, which USE and the brackets go by; the PC mod's
+maps converted up to v0.8.1 have it by the floor (`usableBox` mends them).
 
 Some of the game's own entities do more in this mod, and its missions hang on
 it. All of these are under `HLDS_WITH(DECAY)` and the game being Decay:
@@ -3850,8 +3852,6 @@ edition:
 - Only a door with spawnflag 65536 heeds being told to open or to shut.
 - A `multisource` with spawnflag 2 keeps no inputs. It is a plain test: each
   use fires its target if its global state is on. (dy_lasers' puzzle.)
-- An eye scanner stands on its place, 28 to 72 above it. The PC mod's is
-  round it.
 - Its helicopters and the outro's sprite (`monster_modeltrain`) go by
   `path_corner`s, the mod's by `path_track`s.
 - Where dy_fubar's flyer lights its beams and strikes, and where the emitter's
