@@ -1488,3 +1488,41 @@ a byte at a time. The pages now have it as `game`, in place of `tst`
 on a console. (Nothing the game does each frame calls strcmp: names looked
 up at a level's load or a weapon change, sound paths, menus, wireless. The
 Download Play child keeps the library's: it has no room for it.)
+
+## udp/ — what the Wi-Fi carries through the IP stack (DS and DSi)
+
+Packets of several sizes and rates, both ways, against a program on a
+computer of the same network:
+
+    python3 tools/hwtest/udp/udp_echo.py
+
+On the console: B for what a match would be (1,200 bytes 20 times a second
+down, 100 bytes 30 times a second up, each frame busy for 25 ms), X for
+packets in bunches, A for everything (4 minutes). The computer is found by a
+broadcast; where that fails (melonDS: its network answers from 127.0.0.1),
+its address goes in `_nds/hl_nds/udpprobe.txt` (melonDS: `10.64.0.1`). The
+results are added to `_nds/hl_nds/udpspeed.txt`.
+
+The ARM7 runs the wireless as the game's does: in its thread, woken every
+2 ms. A first version, which woke it once a screen and never started libnds's
+clock, lost all but a few packets on a DSi (not in melonDS); which of the
+differences did it was not looked for.
+
+Results on a DSi, 2027-01-02, WPA2 network at home:
+
+| Test | Lost | |
+|---|---|---|
+| the match | 0 of 600, twice | 23.4 KB/s |
+| down, 1,200 bytes 80 a second, busy | 0 of 240 | 94 KB/s |
+| down, 1,200 bytes 120 a second, busy | 33 of 480 | 131 KB/s |
+| down, 1,200 bytes 240 a second, idle | 0 of 720 | 281 KB/s |
+| sent back, 64 to 1,400 bytes, idle | 0 to 4.1% | 6 to 38 ms (middle) |
+| datagrams of 2,900 bytes | 0 of 60 | |
+| datagrams of 4,000 bytes | all | |
+
+- Nothing comes for 100 to 170 ms now and then, then all of it at once: what
+  is shown from the network has to be that far behind, or stutter.
+- With the library keeping two datagrams between two reads (lwIP's
+  `MEMP_NUM_NETBUF`, never raised), and a frame of 50 ms, the match lost 41 of
+  600, though all had reached the console. In melonDS, 120 a second and a read
+  every 33 ms: 53% lost with 2, none with 32, which is what it keeps now.

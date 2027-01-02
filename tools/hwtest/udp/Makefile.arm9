@@ -1,0 +1,10 @@
+BLOCKSDS	?= /opt/blocksds/core
+BLOCKSDSEXT	?= /opt/wonderful/thirdparty/blocksds/external
+
+# The game's own wireless library, with its IP stack linked in: in the game
+# the stack is in the online library, loaded when it is needed.
+LIBS		:= -ldswifi_dl9_hook -ldswifi_dl9_lwip -lnds9
+LIBDIRS		:= $(BLOCKSDSEXT)/dswifi_dl
+INCLUDEDIRS	:= ../../../shared
+
+include $(BLOCKSDS)/sys/default_makefiles/rom_arm9arm7/Makefile.arm9
