@@ -145,6 +145,56 @@ namespace hldata
         return static_cast<int>((record.extra[2] >> 16) & 31);
     }
 
+    /// The render fx of a Beam: how its light comes and goes.
+    inline int beamFx(const LogicRecord &record)
+    {
+        return (static_cast<std::uint16_t>(record.maxs[1]) & kBeamFxMask) >> kBeamFxShift;
+    }
+    /// How solid Beam `index` is at `clock` (sixtieths of a second), 0..31,
+    /// by its render fx `how`, as the game's: 16 of its 255 more and less, or
+    /// 64 of them ("wide"), once in 3.1 seconds ("slow") or in 0.8; or there
+    /// and gone. 0: not to be drawn.
+    /// Each is at a moment of its own, so that they do not go together.
+    inline int beamAlpha(const LogicRecord &record, int how, int index, std::uint32_t clock)
+    {
+        const int alpha = effectAlpha(record);
+        // (Radians: 363 from one to the next, and so many a second. Here in
+        // 65536ths of a turn, Q8 a sixtieth of a second.)
+        constexpr std::uint32_t kOneRadianASecond = 44503;
+        const std::uint32_t apart = static_cast<std::uint32_t>(index) * 50675u;
+        const auto wave = [clock](std::uint32_t radians, std::uint32_t from)
+        {
+            fx sine, cosine;
+            fxSinCos(static_cast<std::uint16_t>(((clock * (radians * kOneRadianASecond)) >> 8) + from), sine, cosine);
+            return static_cast<std::int32_t>(sine);
+        };
+        switch (how)
+        {
+        case 1: // slow
+        case 2: // fast
+        case 3: // slow, wide
+        case 4: // fast, wide
+        {
+            // (16 and 64 of 255, in 31sts, Q8.)
+            const std::int32_t much = how > 2 ? 1992 : 498;
+            const std::int32_t now = (alpha << 20) + wave((how & 1) ? 2 : 8, apart) * much + (1 << 19);
+            return now < (1 << 20) ? 0 : (now >= (31 << 20) ? 31 : static_cast<int>(now >> 20));
+        }
+        case 9: // strobe: slow, fast, faster
+            return wave(4, apart) < 0 ? 0 : alpha;
+        case 10:
+            return wave(16, apart) < 0 ? 0 : alpha;
+        case 11:
+            return wave(36, apart) < 0 ? 0 : alpha;
+        case 12: // flicker: slow, fast
+            return wave(2, 0) + wave(17, apart) < 0 ? 0 : alpha;
+        case 13:
+            return wave(16, 0) + wave(23, apart) < 0 ? 0 : alpha;
+        default:
+            return alpha;
+        }
+    }
+
     /// Whether a Sprite is too far off to be drawn, `d` (whole units) from
     /// the eye: the converter says from where, on the maps with too many.
     inline bool spriteTooFar(const LogicRecord &record, const std::int32_t *d)

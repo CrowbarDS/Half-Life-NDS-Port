@@ -903,7 +903,10 @@ Milestone 11, "levels of detail".
   lasers cut through its computers and set off what they fire. An
   `env_laser` stops there, with sparks all the while if the map asks for
   them; an `env_beam` is drawn from end to end all the same (`kBeamWhole`),
-  and one that stays on sparks once, as it is switched on), explosions (`env_explosion`: seen,
+  and one that stays on sparks once, as it is switched on. Its light swells and
+  fades, or blinks, by its render fx (`beamAlpha`): of1a1's lasers go from
+  faint to bright and back in three seconds, each at a moment of its own, and
+  one that only kept its light looked stopped), explosions (`env_explosion`: seen,
   heard, felt and hurting), shakes of the view (`env_shake`), sparks
   (`env_spark`), things thrown out (`env_shooter`, `gibshooter`),
   `env_render` making a brush see-through or unseen, and fades of the

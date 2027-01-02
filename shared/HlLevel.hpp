@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 158;
+    inline constexpr std::uint16_t kLevelVersion = 159;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -275,7 +275,8 @@ namespace hldata
     /// kLevelFarCellReader. 157: Decay's wall units that move, and its still
     /// models that hang (PosePart), which a build before holds still, on the
     /// floor. 158: what the suit says of a battery, after a map's other
-    /// lines (LevelHeader::powerLines): a build before says nothing.)
+    /// lines (LevelHeader::powerLines): a build before says nothing. 159: how
+    /// a beam's light comes and goes (kBeamFxShift): it keeps the same.)
     inline constexpr std::uint16_t kLevelMinReader = 150;
     /// The least reader of a map with a LogicKind::HudIcon (the converter
     /// writes it as the map's own minReader).
@@ -1550,6 +1551,11 @@ namespace hldata
     /// switched on. An env_laser stops where it lands, and sparks there all
     /// the while. (A map converted before has no such mark: all stop.)
     inline constexpr std::uint16_t kBeamWhole = 512;
+    /// ... how its light comes and goes: the game's render fx, 1 to 4 (it
+    /// swells and fades) or 9 to 13 (it blinks), in these four bits. 0: it
+    /// keeps the same. (159; a map converted before has none.)
+    inline constexpr int kBeamFxShift = 10;
+    inline constexpr std::uint16_t kBeamFxMask = 15 << kBeamFxShift;
     /// How long one of a beam's strikes shows (LogicKind::Beam: extra[3]'s
     /// low half, ms). 0: a beam that is simply on or off (a laser, one with
     /// no life), which burns so much a second; one that strikes deals its

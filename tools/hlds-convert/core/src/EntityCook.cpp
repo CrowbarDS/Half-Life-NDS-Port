@@ -6313,6 +6313,10 @@ namespace hlds
                         how |= kBeamStrikeBack;
                     if (!laser && (spawnflags & 4))
                         how |= kBeamStrikeRandom;
+                    // How its light comes and goes (beamAlpha has these).
+                    const int fx = static_cast<int>(numberKey(entity, "renderfx"));
+                    if ((fx >= 1 && fx <= 4) || (fx >= 9 && fx <= 13))
+                        how |= static_cast<std::uint16_t>(fx << kBeamFxShift);
                     record.maxs[1] = static_cast<std::int16_t>(how);
                     record.extra[0] = sprite;
                     const double width = numberKey(entity, laser ? "width" : "BoltWidth", 20);

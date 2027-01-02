@@ -3641,7 +3641,7 @@ namespace
             entity("\"classname\" \"env_laser\"\n\"targetname\" \"laser\"\n\"spawnflags\" \"1\"\n\"LaserTarget\" \"past\"\n"
                    "\"width\" \"20\"\n\"origin\" \"-200 0 50\"\n" + look) +
             entity("\"classname\" \"env_beam\"\n\"targetname\" \"beam\"\n\"spawnflags\" \"98\"\n\"LightningStart\" \"a\"\n"
-                   "\"LightningEnd\" \"b\"\n\"life\" \"0\"\n\"BoltWidth\" \"20\"\n" + look);
+                   "\"LightningEnd\" \"b\"\n\"life\" \"0\"\n\"BoltWidth\" \"20\"\n\"renderfx\" \"3\"\n" + look);
         auto game = cook(room, valve);
         check(game->ok, "the room of beams cooks");
         if (!game->ok)
@@ -3678,6 +3678,29 @@ namespace
         check(g.states[box].dead, "... which it burns");
         ticks(g, 90);
         check(thrown == 1 && sparks() == 0, "... and it sparks as it comes on, and no more");
+        // Its light: 150 and 64 more and less, as the map says (fx 3), once
+        // round in 3.14 seconds; the laser's says nothing, and keeps the same.
+        const LogicRecord &swells = g.view.logic[beam];
+        check(beamFx(swells) == 3 && beamFx(g.view.logic[laser]) == 0, "a beam's render fx is kept");
+        int least = 31, most = 0, turns = 0;
+        for (std::uint32_t clock = 0; clock < 6000; ++clock)
+        {
+            const int now = beamAlpha(swells, 3, beam, clock);
+            least = std::min(least, now);
+            most = std::max(most, now);
+            turns += now >= 18 && beamAlpha(swells, 3, beam, clock + 1) < 18;
+            check(beamAlpha(g.view.logic[laser], 0, laser, clock) == 18, "a laser with none keeps its light");
+        }
+        check(least == 10 && most == 26, "... it goes from faint to bright and back");
+        check(turns >= 31 && turns <= 32, "... in the game's time");
+        // (A clock that has run for weeks goes on without a jump.)
+        for (std::uint32_t clock = 0xFFFFFF00u; clock != 0x100; ++clock)
+            check(std::abs(beamAlpha(swells, 3, beam, clock) - beamAlpha(swells, 3, beam, clock + 1)) <= 1,
+                  "... with no jump");
+        int shown = 0;
+        for (std::uint32_t clock = 0; clock < 6000; ++clock)
+            shown += beamAlpha(swells, 13, beam, clock) != 0;
+        check(shown > 2400 && shown < 3600, "one that flickers is gone half the time");
     }
 
     /// They Hunger's weapons: what lies about is cooked as its own (and

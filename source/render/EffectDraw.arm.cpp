@@ -2302,7 +2302,18 @@ namespace hlrt
             const int length = fxToInt(fxLength(span));
             if (!worldDraw.ballVisible(a16, 32) && !worldDraw.ballVisible(b16, 32) && !middleVisible(middle, length))
                 return;
-            const SpriteRef *ref = sprite(record.extra[0], effectAlpha(record), effectColour(logic, record));
+            int glow = beamFx(record);
+#if HLDS_WITH(OPFOR)
+            // (Opposing Force's lasers of of1a1 all swell and fade: a card
+            // made by v0.8.1 or before does not say so.)
+            static constexpr std::uint32_t kLaserMap = nameHash("of1a1");
+            if (glow == 0 && game.mapHash == kLaserMap)
+                glow = 3;
+#endif
+            const int alpha = beamAlpha(record, glow, i, Global::drawClock());
+            if (alpha == 0)
+                return;
+            const SpriteRef *ref = sprite(record.extra[0], alpha, effectColour(logic, record));
             if (ref == nullptr)
                 return;
             // (Its width is in tenths of a unit, across; a strip takes
