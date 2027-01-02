@@ -39,12 +39,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY versions.env fetch.sh blocksds-*.patch /opt/hlds/
 
 # BlocksDS's libraries and start-up files, at the commit the game is pinned
-# to (versions.env), built from source over the image's own release. Its
-# tools are the release's: the pinned commit's (grit, mmutil, ndstool...) are
-# the same but for compiler flags and a warning. The version.txt written
-# reads BLOCKSDS_VERSION, which every build checks (tools/blocksds_pin.py). Its
-# libnds is taken at BLOCKSDS_LIBNDS_COMMIT when that is set: a fix there the
-# SDK does not point at yet, or an earlier commit when the SDK's breaks us.
+# to (versions.env), built from source over the image's own release. So is its
+# ndstool, which writes what the ARM7's start-up code of that commit needs into
+# a ROM's header. The other tools are the release's: the pinned commit's (grit,
+# mmutil...) are the same but for compiler flags and a warning. The version.txt
+# written reads BLOCKSDS_VERSION, which every build checks
+# (tools/blocksds_pin.py). Its libnds is taken at BLOCKSDS_LIBNDS_COMMIT when
+# that is set: a fix there the SDK does not point at yet, or an earlier commit
+# when the SDK's breaks us.
 # Then its patches (blocksds-libnds-*.patch):
 #   comq                 its message queue between threads: waiting threads no
 #                        longer wake each other for ever, freeing it wakes
@@ -64,9 +66,15 @@ COPY versions.env fetch.sh blocksds-*.patch /opt/hlds/
 #   sdmmc-wait           while the DSi's SD card answers, the ARM7's other
 #                        threads run: it was halted, so the sound broke up
 #                        when a card took longer than the sound is ahead
+#   start                a DSi running a program in DS mode is not taken for
+#                        one in DSi mode; the word the two processors meet by
+#                        is cleared, or a program started over another without
+#                        the power going off can wait for ever; and the end of
+#                        the heap is worked out by the one instruction that
+#                        Porchlight's loader looks for, to keep room for itself
 ARG SDK_JOBS=4
 RUN . /opt/hlds/versions.env && \
-    sh /opt/hlds/fetch.sh "$BLOCKSDS_REPO" "$BLOCKSDS_COMMIT" /tmp/blocksds libs sys && \
+    sh /opt/hlds/fetch.sh "$BLOCKSDS_REPO" "$BLOCKSDS_COMMIT" /tmp/blocksds libs sys tools/ndstool && \
     if [ -n "$BLOCKSDS_LIBNDS_COMMIT" ]; then \
         git -C /tmp/blocksds/libs/libnds fetch -q --depth 1 origin "$BLOCKSDS_LIBNDS_COMMIT" && \
         git -C /tmp/blocksds/libs/libnds checkout -q FETCH_HEAD; \
@@ -76,8 +84,10 @@ RUN . /opt/hlds/versions.env && \
     done && \
     cd /tmp/blocksds && \
     for tool in "${BLOCKSDS}"/tools/*; do \
-        if [ -d "tools/$(basename "$tool")" ]; then cp -r "$tool/." "tools/$(basename "$tool")/"; fi; \
+        if [ -d "tools/$(basename "$tool")" ] && [ "$(basename "$tool")" != ndstool ]; then cp -r "$tool/." "tools/$(basename "$tool")/"; fi; \
     done && \
+    make -C tools/ndstool -j"${SDK_JOBS}" VERSION_STRING="$BLOCKSDS_VERSION" && \
+    make -C tools/ndstool install INSTALLDIR="${BLOCKSDS}/tools/ndstool" && \
     BLOCKSDS=/tmp/blocksds make -C libs -j"${SDK_JOBS}" VERSION_STRING="$BLOCKSDS_VERSION" && \
     BLOCKSDS=/tmp/blocksds make -C sys -j"${SDK_JOBS}" && \
     BLOCKSDS=/tmp/blocksds make -C libs install INSTALLDIR="${BLOCKSDS}/libs" VERSION_STRING="$BLOCKSDS_VERSION" && \

@@ -12,12 +12,11 @@ What this tool does:
   * Folds arm9i into the ARM9 binary at its VMA (__arm9i_start__ = __end__).
   * Carries arm7i as a blob inside the ARM9 binary.
   * Adds an ARM9 entry stub that, only if SCFG is unlocked (SCFG_EXT9 bit 31):
-      - forces libnds' DSi detection (SCFG_A9ROM & 3 == 1) by patching the
-        crt0 read and every IS_DSI site, or, from BlocksDS 1.25 on, the test
-        in __libnds_mpu_setup (needed when the launcher gave the child the
-        NTR BIOS, e.g. nds-bootstrap + dlplay forced DSi mode);
+      - forces libnds' DSi detection (SCFG_A9ROM == 1) by patching the test
+        in its start-up code, __libnds_crt1 (needed when the launcher gave
+        the child the NTR BIOS, e.g. nds-bootstrap + dlplay forced DSi mode);
       - builds a minimal TWL header at 0x02FFE000 (NTR header copy,
-        arm9i LMA == VMA so crt0 skips the copy, arm7i LMA -> blob,
+        arm9i LMA == VMA so its copy changes nothing, arm7i LMA -> blob,
         MBK values from the original header, appflags = 0: the loader leaves
         the DSi's codec in its DS mode (nds-bootstrap's NDSTouchscreenMode),
         and with that flag libnds reads the touch screen the DSi's way, where
@@ -27,13 +26,14 @@ What this tool does:
     header is found wherever the loader left it, and the game told by a
     marker word (kTwlMarker) that all this was done.
   * Adds an ARM7 entry stub that, only if SCFG is unlocked, maps NWRAM
-    for the ARM7 like the original TWL header asks (MBK6/7/8 ARM7), so
-    arm7i can be copied to 0x03000000.
+    for the ARM7 like the original TWL header asks (MBK6/7/8 ARM7), for
+    arm7i's copy.
   * If SCFG is locked (real DS, DSi in NTR mode), both stubs jump straight
     to the original entry points: the ROM behaves as a plain DS-mode build.
 
-Usage: dlp_twl_child.py in.nds out.nds
-Requires arm-none-eabi-as / ld / objcopy in PATH. Python 3.8+.
+Usage: dlp_twl_child.py in.nds arm9.elf out.nds
+(arm9.elf: the program in.nds was made from, for its symbols.)
+Requires arm-none-eabi-as / ld / objcopy / nm in PATH. Python 3.8+.
 """
 import struct, subprocess, sys, tempfile, os
 
@@ -71,60 +71,45 @@ def ldr_literal(code, base, addr):
     lit = addr + 8 + (imm if (w >> 23) & 1 else -imm)
     return u32(code, lit - base)
 
-def find_isdsi_sites(code, base):
-    """Return list of (addr, new_insn) turning SCFG_A9ROM reads into 'mov rX,#1'."""
+def symbols(elf):
+    """The program's symbols: name -> (address, size)."""
+    out = subprocess.run(['arm-none-eabi-nm', '-S', elf], check=True, capture_output=True, text=True).stdout
+    found = {}
+    for line in out.splitlines():
+        f = line.split()
+        if len(f) == 4:
+            found[f[3]] = (int(f[0], 16), int(f[1], 16))
+        elif len(f) == 3:
+            found[f[2]] = (int(f[0], 16), 0)
+    return found
+
+def find_dsi_test(code, base, at, size):
+    """(addr, new_insn) making libnds's start-up (__libnds_crt1, ARM) find DSi
+    mode: its test is SCFG_A9ROM | SCFG_EXT9 >> 31, which is 1 in DSi mode:
+        ldr rA,=0x04004000 ; ldrh rB,[rA] ; ldr rC,[rA,#8] ;
+        orr rD,rB,rC,lsr #31
+    (others may stand between). The orr becomes 'mov rD,#1'. Anything but one
+    such place stops the build: a newer libnds, to be looked at."""
     sites = []
-    # crt0: ldrb r11, [r12, r12, lsr #12] ; and r11, r11, #3
-    pat = struct.pack('<II', 0xE7DCB62C, 0xE20BB003)
-    i = code.find(pat)
-    while i >= 0:
-        sites.append((base + i, 0xE3A0B001))          # mov r11, #1
-        i = code.find(pat, i + 4)
-    # IS_DSI macro: ldr rX,=0x04004000 ; ldrb rX,[rX] ; and rX,rX,#3 ; cmp rX,#1
-    for off in range(0, len(code) - 16, 4):
-        w = u32(code, off)
-        if (w & 0x0F7F0000) != 0x051F0000:
+    for addr in range(at, at + size, 4):
+        w = u32(code, addr - base)
+        if (w & 0x0FF00FE0) != 0x01800FA0 or (w >> 28) != 0xE:      # orr rD, rB, rC, lsr #31
             continue
-        try:
-            if ldr_literal(code, base, base + off) != 0x04004000:
-                continue
-        except Exception:
-            continue
-        rx = (w >> 12) & 0xF
-        ldrb = 0xE5D00000 | (rx << 16) | (rx << 12)
-        andi = 0xE2000003 | (rx << 16) | (rx << 12)
-        if u32(code, off + 4) == ldrb and u32(code, off + 8) == andi:
-            sites.append((base + off + 4, 0xE3A00001 | (rx << 12)))  # mov rX,#1
-            continue
-        # BlocksDS 1.25 (__libnds_mpu_setup): ldr rA,=0x04004000 ;
-        # ldr rB,[rA,#8] ; ldr rA,[rA] ; lsr rB,rB,#31 ; orr rA,rA,rB ;
-        # cmp rA,#1 -- SCFG_A9ROM or SCFG_EXT's top bit, then 1 for DSi mode.
-        # The orr becomes 'mov rA,#1'.
-        if off + 24 > len(code):
-            continue
-        ra = rx
-        rb = (u32(code, off + 4) >> 12) & 0xF
-        if (u32(code, off + 4) == (0xE5900008 | (ra << 16) | (rb << 12)) and
-                u32(code, off + 8) == (0xE5900000 | (ra << 16) | (ra << 12)) and
-                u32(code, off + 12) == (0xE1A00FA0 | (rb << 12) | rb) and
-                u32(code, off + 16) == (0xE1800000 | (ra << 16) | (ra << 12) | rb) and
-                u32(code, off + 20) == (0xE3500001 | (ra << 16))):
-            sites.append((base + off + 16, 0xE3A00001 | (ra << 12)))  # mov rA,#1
+        rb, rc = (w >> 16) & 15, w & 15
+        before = [u32(code, a - base) for a in range(max(at, addr - 32), addr, 4)]
+        for ra in range(13):
+            if ((0xE1D000B0 | ra << 16 | rb << 12) in before and        # ldrh rB, [rA]
+                    (0xE5900008 | ra << 16 | rc << 12) in before and    # ldr rC, [rA, #8]
+                    any((i & 0xFFFFF000) == (0xE59F0000 | ra << 12) and
+                        ldr_literal(code, base, a) == 0x04004000
+                        for a, i in zip(range(max(at, addr - 32), addr, 4), before))):
+                sites.append((addr, 0xE3A00001 | (w & 0xF000)))         # mov rD, #1
+    if len(sites) != 1:
+        raise SystemExit("dlp_twl_child: %d places in __libnds_crt1 test for DSi mode, not 1: "
+                         "libnds's start-up code has changed, look at it again" % len(sites))
     return sites
 
-def find_after_literal(code, base, magic):
-    """crt0: ldr r1,=magic ; ldr r1,[r1] ; ldr r2,=VMA ; ... -> VMA"""
-    for off in range(0, len(code) - 12, 4):
-        w = u32(code, off)
-        if (w & 0x0F7F0000) == 0x051F0000:
-            try:
-                if ldr_literal(code, base, base + off) == magic:
-                    return ldr_literal(code, base, base + off + 8)
-            except Exception:
-                pass
-    raise SystemExit('pattern for 0x%08x not found' % magic)
-
-def main(inp, outp):
+def main(inp, elf, outp):
     d = open(inp, 'rb').read()
     if not d[0x12] & 2:
         raise SystemExit('input is not a DSi-enhanced/hybrid ROM (unitcode %d)' % d[0x12])
@@ -136,17 +121,21 @@ def main(inp, outp):
     arm9, arm7 = d[a9off:a9off + a9size], d[a7off:a7off + a7size]
     arm9i, arm7i = d[a9ioff:a9ioff + a9isize], d[a7ioff:a7ioff + a7isize]
 
-    arm9i_vma = find_after_literal(arm9, a9load, 0x02FFE1C8)
+    names = symbols(elf)
+    for name in ('__arm9i_start__', '__libnds_crt1', '_start'):
+        if name not in names:
+            raise SystemExit('dlp_twl_child: no %s in %s' % (name, elf))
+    if names['_start'][0] != a9entry:
+        raise SystemExit('dlp_twl_child: %s is not the program of %s' % (elf, inp))
+    arm9i_vma = names['__arm9i_start__'][0]
     print('arm9  %08x size %x  entry %08x' % (a9load, a9size, a9entry))
     print('arm9i VMA %08x size %x' % (arm9i_vma, a9isize))
     print('arm7  %08x size %x  entry %08x' % (a7load, a7size, a7entry))
     print('arm7i size %x (LMA rewritten to a blob in EWRAM)' % a7isize)
     assert arm9i_vma >= a9load + a9size
 
-    sites = find_isdsi_sites(arm9, a9load)
-    print('SCFG_A9ROM read sites patched at runtime:', ', '.join('%08x' % a for a, _ in sites))
-    if not sites:
-        raise SystemExit('no SCFG_A9ROM detection site found: not a BlocksDS ARM9?')
+    sites = find_dsi_test(arm9, a9load, *names['__libnds_crt1'])
+    print('DSi mode test patched at runtime:', ', '.join('%08x' % a for a, _ in sites))
 
     # ---- build new ARM9 image: arm9 | pad | arm9i@VMA | arm7i blob | stub
     img = bytearray(arm9)
@@ -299,6 +288,6 @@ boot:
           % (outp, total, stub9_addr, stub7_addr))
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 4:
         print(__doc__); sys.exit(1)
-    main(sys.argv[1], sys.argv[2])
+    main(*sys.argv[1:])

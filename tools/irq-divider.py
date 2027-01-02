@@ -41,7 +41,6 @@ HANDLERS = [
     "ne_gxfifo_irq_handler",
     "fifoInternalRecvInterrupt",
     "fifoInternalSendInterrupt",
-    "IPCSync",
     "systemValueHandler",
     "systemMsgHandler",
     "wifiValue32Handler",  # (the ARM7's word: it wakes the library's thread)

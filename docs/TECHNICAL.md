@@ -2678,7 +2678,9 @@ lines that pass by a brush's drawn shape, walks deeper into nobody, off
 someone's head, a script's people on brushes that move, and what the maps
 share across a level change (env_global, visitors' minds).
 (`shared/HlFullGuest.hpp`.)
-- `tools/dlp_twl_child.py` puts the child's DSi sections after its program,
+- `tools/dlp_twl_child.py` (which also has the child start in DSi mode, by
+  one instruction of libnds's start-up code that it finds or stops the
+  build) puts the child's DSi sections after its program,
   where a DS guest's heap begins: the DS never reads them, the DSi gets
   them at no cost to the DS. Code goes there with `HL_FULL_CODE` (a
   function in a source file), `HL_FULL_INLINE` (a header's function: its

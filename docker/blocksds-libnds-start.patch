@@ -1,0 +1,70 @@
+diff --git a/source/arm7/libnds_crt2.c b/source/arm7/libnds_crt2.c
+index 32f7ef52..3c27f73f 100644
+--- a/source/arm7/libnds_crt2.c
++++ b/source/arm7/libnds_crt2.c
+@@ -101,6 +101,13 @@ void __libnds_crt2(bool is_dsi_mode, bool is_debugger_unit)
+     while ((ipc->crt0Sync & CRT0_ARM9_FULLY_SETUP) == 0)
+         swiDelay(10);
+ 
++    // Neither CPU looks at this again. Leave nothing behind: main RAM is kept
++    // when another program is started without switching the console off, and the
++    // ARM7 of that one would take these flags for its own ARM9's and go ahead of
++    // it, which would then wait forever for an answer it has overwritten.
++    ipc->crt0Magic = 0;
++    ipc->crt0Sync = 0;
++
+     // Start the thread scheduler
+     // --------------------------
+ 
+diff --git a/source/arm9/system/libnds_crt1.c b/source/arm9/system/libnds_crt1.c
+index 304f99bf..eb5ff3d2 100644
+--- a/source/arm9/system/libnds_crt1.c
++++ b/source/arm9/system/libnds_crt1.c
+@@ -96,7 +96,8 @@ static inline bool startup_detect_dsi(void)
+     // is a different case than it returning 0 due to the console being a DS, or
+     // a DSi with locked SCFG.
+ 
+-    return REG_SCFG_ROM | (REG_SCFG_EXT >> 31);
++    // (1 only: 3 is a DSi running a program in DS mode, with SCFG left open.)
++    return (REG_SCFG_ROM | (REG_SCFG_EXT >> 31)) == 1;
+ }
+ 
+ ARM_CODE __attribute__((always_inline))
+@@ -211,6 +212,26 @@ static void processArgv(char *heap_start)
+     __system_argv->endARGV = &argv[argc]; // Address after the end of argv
+ }
+ 
++// The end of the heap: the end of main RAM, minus the space reserved for libnds
++// (48 KB, or 0xC000).
++//
++// It is here, with the startup code at the start of the binary, and it has this
++// one instruction, because loaders look for it: a loader that stays in memory
++// with the program (to pause it, for example) replaces "sub r8, r8, #0xC000" by
++// a call to code of its own that leaves room for it. The call changes r8 and lr.
++ARM_CODE __attribute__((naked, noinline, section(".crt0")))
++static uintptr_t startup_heap_end(__attribute__((unused)) uintptr_t ram_end)
++{
++    asm volatile
++    (
++        "push   {r8, lr}        \n"
++        "mov    r8, r0          \n"
++        "sub    r8, r8, #0xC000 \n"
++        "mov    r0, r8          \n"
++        "pop    {r8, pc}        \n"
++    );
++}
++
+ ARM_CODE __attribute__((noreturn))
+ void __libnds_crt1(void)
+ {
+@@ -403,9 +424,7 @@ void __libnds_crt1(void)
+     else
+         fake_heap_start = (char *)(__system_argv->endARGV);
+ 
+-    // The heap end is located at the end of main RAM, minus the space
+-    // reserved at for libnds (48 KB, or 0xC000).
+-    fake_heap_end = (char *)(cached_ram_end - 0xC000);
++    fake_heap_end = (char *)startup_heap_end(cached_ram_end);
+ 
+     // Save DSi mode and other flags
+     // -----------------------------
