@@ -1,0 +1,12 @@
+diff --git a/source/arm9/libc/filesystem_setup.c b/source/arm9/libc/filesystem_setup.c
+--- a/source/arm9/libc/filesystem_setup.c
++++ b/source/arm9/libc/filesystem_setup.c
+@@ -327,7 +327,7 @@ bool fatInit(int32_t cache_size_pages, bool set_as_default_device)
+         }
+ 
+         // Try to initialize DLDI
+-        if (!fatMountDrive(FS_INFO_INDEX_DLDI, sd_drive, require_fat))
++        if (!fatMountDrive(FS_INFO_INDEX_DLDI, fat_drive, require_fat))
+         {
+             goto cleanup;
+         }

@@ -58,6 +58,8 @@ COPY versions.env fetch.sh blocksds-*.patch /opt/hlds/
 #                        has failed once
 #   dlmalloc-init-race   two threads making the first ITCM, DTCM or Slot-2
 #                        allocation at once are not given the same memory
+#   dsi-dldi             a program started in DSi mode from a flashcard finds its
+#                        card: it was looked for in the console's SD slot
 #   dsi-sd               a program with a DS header running in DSi mode is
 #                        offered the SD card
 #   sdmmc-read           a read of the DSi's SD card is over only once all of
